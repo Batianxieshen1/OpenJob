@@ -131,14 +131,14 @@ function MonitorExecutionView({ history, refresh }: { history: HistoryItem[]; re
   }
 
   return (
-    <div className="space-y-4">
-    <RunsPanel />
-    <DeliveryLogPanel />
-    <div className="rounded-3xl border border-card-border bg-card p-5">
+    <div className="flex flex-col gap-4">
+    <div className="order-2"><RunsPanel /></div>
+    <div className="order-3"><DeliveryLogPanel /></div>
+    <div className="order-1 rounded-3xl border border-card-border bg-card p-5">
       <div className="mb-4 flex items-start justify-between gap-4">
         <div>
           <h1 className="hidden text-lg font-semibold lg:block">监测执行</h1>
-          <p className="mt-1 text-sm text-muted">这里不启动监测，只处理监测发现的 HR 问题、回复建议和结果。</p>
+          <p className="mt-1 text-sm text-muted">处理监测发现的 HR 问题、回复建议和结果；需要时也可以手动跑一轮监测。</p>
         </div>
         <span className="rounded-full bg-accent-soft px-3 py-2 text-xs font-semibold text-primary">待处理 {pendingItems.length}</span>
       </div>

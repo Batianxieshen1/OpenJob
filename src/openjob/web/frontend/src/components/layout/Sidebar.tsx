@@ -52,24 +52,24 @@ export function Sidebar({ pendingReplies: pendingRepliesProp }: SidebarProps) {
   }, [pendingRepliesProp])
 
   return (
-    <aside className="hidden w-[76px] shrink-0 flex-col items-center border-r border-card-border bg-shell py-5 lg:flex">
+    <aside className="hidden h-full min-h-0 w-[76px] shrink-0 flex-col items-center border-r border-card-border bg-shell py-4 lg:flex">
       {/* Logo */}
       <NavLink
         to="/"
         aria-label="OpenJob 工作台"
-        className="mb-6 flex h-11 w-11 items-center justify-center transition-soft hover:scale-105"
+        className="mb-3 flex h-10 w-10 items-center justify-center transition-soft hover:scale-105"
       >
         <BrandMark size={30} />
       </NavLink>
 
       {/* 图标导航 */}
-      <nav className="flex flex-1 flex-col items-center gap-1.5">
+      <nav className="flex min-h-0 flex-1 flex-col items-center justify-center gap-1">
         {navItems.map(item => (
           <NavLink
             key={item.to}
             to={item.to}
             className={({ isActive }) =>
-              `group relative flex h-11 w-11 items-center justify-center rounded-2xl transition-soft ${
+              `group relative flex h-10 w-10 items-center justify-center rounded-2xl transition-soft ${
                 isActive
                   ? 'bg-primary text-white shadow-pop'
                   : 'text-muted hover:bg-surface-hover hover:text-foreground'
@@ -94,8 +94,8 @@ export function Sidebar({ pendingReplies: pendingRepliesProp }: SidebarProps) {
         ))}
       </nav>
 
-      {/* 底部版本标识 */}
-      <div className="mt-6 text-[10px] font-semibold text-muted-3" title="OpenJob v1.0">
+      {/* 底部版本标识：矮窗口下隐藏，避免把配置图标挤出可视区 */}
+      <div className="mt-2 hidden text-[10px] font-semibold text-muted-3 [@media(min-height:640px)]:block" title="OpenJob v1.0">
         v1.0
       </div>
     </aside>

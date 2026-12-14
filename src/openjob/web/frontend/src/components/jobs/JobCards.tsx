@@ -420,10 +420,28 @@ export function JobActionCard({ job, selected, onToggle, onDetail, onReject, fli
         </p>
       )}
       <p className="mt-3 line-clamp-2 min-h-6 text-[13px] leading-6 text-muted">{humanizeScoreReason(job.score_reason) || job.greeting || '等待继续推进。'}</p>
-      <div className="mt-3 flex flex-wrap gap-2">
+      <div className="mt-3 flex flex-wrap items-center gap-2">
         <Button variant="secondary" size="sm" onClick={onDetail}><Eye className="mr-2 h-4 w-4" />查看详情</Button>
-        <Button variant="secondary" size="sm" disabled={!job.url} onClick={() => window.open(job.url, '_blank', 'noopener,noreferrer')}><ExternalLink className="mr-2 h-4 w-4" />跳转岗位链接</Button>
-        <Button variant="secondary" size="sm" onClick={onReject}><XCircle className="mr-2 h-4 w-4" />放弃岗位</Button>
+        <Button
+          variant="ghost"
+          size="icon"
+          disabled={!job.url}
+          onClick={() => window.open(job.url, '_blank', 'noopener,noreferrer')}
+          aria-label="打开岗位链接"
+          title="打开岗位链接"
+        >
+          <ExternalLink className="h-4 w-4" />
+        </Button>
+        <Button
+          variant="ghost"
+          size="icon"
+          onClick={onReject}
+          aria-label="放弃岗位"
+          title="放弃岗位"
+          className="text-muted hover:text-danger"
+        >
+          <XCircle className="h-4 w-4" />
+        </Button>
       </div>
     </div>
   )

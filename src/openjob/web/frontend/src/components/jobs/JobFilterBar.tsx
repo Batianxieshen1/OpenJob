@@ -4,6 +4,7 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { STATUS_LABELS } from '@/lib/status'
 import { hasActiveJobFilters, type JobFilters } from '@/lib/jobFilters'
+import { cn } from '@/lib/utils'
 
 interface JobFilterBarProps {
   filters: JobFilters
@@ -99,6 +100,19 @@ export function JobFilterBar({
   const [moreOpen, setMoreOpen] = useState(
     Boolean(filters.salaryMin || filters.salaryMax || (showSource && filters.sourcePlatform))
   )
+  // 移动端默认收起筛选：首屏优先给搜索和岗位列表，点“筛选”再展开
+  const [mobileOpen, setMobileOpen] = useState(false)
+  const activeCount = [
+    filters.createdWithin,
+    filters.minScore,
+    filters.recruitmentType,
+    filters.education,
+    filters.status,
+    filters.salaryMin,
+    filters.salaryMax,
+    showSource ? filters.sourcePlatform : '',
+    showSourceChannel ? filters.sourceChannel : '',
+  ].filter(Boolean).length
 
   return (
     <div className="mb-3 space-y-2">
@@ -113,7 +127,20 @@ export function JobFilterBar({
         />
       </label>
 
-      <div className="flex flex-wrap items-center gap-2">
+      <button
+        type="button"
+        aria-expanded={mobileOpen}
+        onClick={() => setMobileOpen(prev => !prev)}
+        className="flex h-8 w-full items-center justify-between rounded-full border border-card-border bg-card px-3 text-xs text-muted sm:hidden"
+      >
+        <span className="inline-flex items-center gap-1.5">
+          <SlidersHorizontal className="h-3.5 w-3.5" aria-hidden />
+          筛选{activeCount > 0 ? `（已启用 ${activeCount} 项）` : ''}
+        </span>
+        <ChevronDown className={cn('h-3.5 w-3.5 transition-transform duration-150', mobileOpen && 'rotate-180')} aria-hidden />
+      </button>
+
+      <div className={cn('flex-wrap items-center gap-2', mobileOpen ? 'flex' : 'hidden sm:flex')}>
         <ChipSelect
           label="采集时间"
           ariaLabel="采集时间"
@@ -203,7 +230,7 @@ export function JobFilterBar({
       </div>
 
       {/* 低频筛选：薪资区间 / 来源——高度过渡展开 */}
-      <div className="expand-wrap" data-open={moreOpen}>
+      <div className={cn('expand-wrap', mobileOpen ? '' : 'hidden sm:grid')} data-open={moreOpen}>
         <div className="overflow-hidden">
           <div className={`flex flex-wrap items-center gap-2 rounded-2xl border border-card-border bg-surface-hover/60 p-2 ${moreOpen ? 'p-3' : ''}`}>
             <Input

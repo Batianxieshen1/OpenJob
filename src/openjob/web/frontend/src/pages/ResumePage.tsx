@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Button } from '@/components/ui/button'
-import { BrandLogo } from '@/components/brand/Brand'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 
 interface JobLite {
@@ -334,8 +333,7 @@ export default function ResumePage() {
               </li>
             ))}
           </ol>
-          <div className="mt-4 flex flex-wrap items-center justify-between gap-2">
-            <BrandLogo maxWidth={120} className="opacity-90" />
+          <div className="mt-4 flex flex-wrap items-center justify-end gap-2">
             <div className="flex gap-2">
               <Button variant="secondary" size="sm" onClick={() => { window.location.href = '/config' }}>上传简历底稿</Button>
               <Button variant="secondary" size="sm" onClick={() => { window.location.href = '/jobs' }}>去岗位池挑选岗位</Button>

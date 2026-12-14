@@ -108,6 +108,7 @@ from openjob.web.preflight import (
 	collect_preflight_checks,
 	error_messages,
 )
+from openjob.web.browser_launch import launch_browser
 from openjob.web.scheduled_collection import ScheduledCollectionScheduler, normalize_schedule_config
 from openjob.web.resume_upload import ResumeUploadError, prepare_resume_content
 from openjob.web.city_lookup import CityLookupError, lookup_city
@@ -1789,6 +1790,21 @@ def api_ai_diagnostics():
 def api_browser_diagnostics():
 	try:
 		return _json_response(browser_connection_state(load_config(CONFIG_PATH)))
+	except Exception as e:
+		return _json_response({"ok": False, "error": str(e)}, 500)
+
+
+@app.route("/api/browser/launch", method="POST")
+def api_browser_launch():
+	try:
+		body = request.json or {}
+		if not isinstance(body, dict):
+			raise ValueError("请求体必须是对象")
+		engine = str(body.get("engine") or "auto")
+		result = launch_browser(engine, DATA_DIR)
+		return _json_response(result)
+	except ValueError as e:
+		return _json_response({"ok": False, "error": str(e)}, 400)
 	except Exception as e:
 		return _json_response({"ok": False, "error": str(e)}, 500)
 

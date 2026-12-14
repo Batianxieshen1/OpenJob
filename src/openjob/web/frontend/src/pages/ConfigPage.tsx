@@ -9,9 +9,8 @@ import { CityMultiSelect, type CityOption } from '@/components/config/CityMultiS
 import { BaseResumes } from '@/components/config/BaseResumes'
 import { ResumeMaterials } from '@/components/config/ResumeMaterials'
 import { Card, CardHeader, CardTitle, CardContent } from '@/components/ui/card'
-import { Save, RotateCcw, Upload, Trash2, ChevronDown, ChevronRight, RefreshCw } from 'lucide-react'
+import { Save, RotateCcw, Upload, Trash2, ChevronDown, ChevronRight, Compass, CheckCircle2, Circle, RefreshCw } from 'lucide-react'
 import { useState, useEffect } from 'react'
-import { BrandLogo } from '@/components/brand/Brand'
 
 const AI_SERVICES = {
   anthropic: {
@@ -70,6 +69,7 @@ export default function ConfigPage() {
   const [cityMessage, setCityMessage] = useState('')
   const [browserStatus, setBrowserStatus] = useState<{ connected?: boolean; accepted?: boolean; engine?: string; browser_name?: string; browser_product?: string } | null>(null)
   const [browserChecking, setBrowserChecking] = useState(false)
+  const [browserLaunching, setBrowserLaunching] = useState<'chrome' | 'edge' | null>(null)
   const [browserMessage, setBrowserMessage] = useState('')
 
   const refreshBrowserStatus = async () => {
@@ -85,6 +85,27 @@ export default function ConfigPage() {
       setBrowserMessage(err instanceof Error ? err.message : '浏览器状态检测失败')
     } finally {
       setBrowserChecking(false)
+    }
+  }
+
+  const launchBrowser = async (engine: 'chrome' | 'edge') => {
+    setBrowserLaunching(engine)
+    setBrowserMessage('')
+    try {
+      const res = await fetch('/api/browser/launch', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ engine }),
+      })
+      const data = await res.json()
+      if (!res.ok || !data.ok) throw new Error(data.error || '浏览器启动失败')
+      setBrowserMessage(`${data.browser || (engine === 'edge' ? 'Microsoft Edge' : 'Google Chrome')} 已启动，正在检测连接…`)
+      await new Promise(resolve => window.setTimeout(resolve, 2500))
+      await refreshBrowserStatus()
+    } catch (err) {
+      setBrowserMessage(err instanceof Error ? err.message : '浏览器启动失败')
+    } finally {
+      setBrowserLaunching(null)
     }
   }
 
@@ -117,6 +138,13 @@ export default function ConfigPage() {
 
   const toggleSection = (key: string) => {
     setExpandedSections(prev => ({ ...prev, [key]: !prev[key] }))
+  }
+
+  const jumpToSection = (key: string) => {
+    setExpandedSections(prev => ({ ...prev, [key]: true }))
+    window.setTimeout(() => {
+      document.getElementById(`section-${key}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+    }, 60)
   }
 
   const handleResumeUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -302,18 +330,54 @@ export default function ConfigPage() {
   const bossDailySearchLimit = Math.max(Number(config.collection?.daily_search_page_limit) || 60, 1)
   const bossTheoreticalExceedsLimit = bossTheoreticalPages > bossDailySearchLimit
 
+  const aiConfigured = Boolean(config?.ai?.api_key || config?.ai?.api_key_masked || config?.ai?.auth_token_masked)
+  const keywordCount = Array.isArray(config?.search?.keywords) ? config.search.keywords.length : 0
+  const cityCount = Array.isArray(config?.search?.cities) && config.search.cities.length
+    ? config.search.cities.length
+    : (Array.isArray(config?.profile?.target_cities) ? config.profile.target_cities.length : 0)
+  const basicChecks = [
+    {
+      key: 'profile',
+      label: '简历底稿',
+      ok: Boolean(resumeInfo?.filename),
+      detail: resumeInfo?.filename || '还没有上传简历',
+    },
+    {
+      key: 'search',
+      label: '搜索范围',
+      ok: keywordCount > 0 && cityCount > 0,
+      detail: keywordCount > 0 || cityCount > 0 ? `${keywordCount} 个关键词 · ${cityCount} 个城市` : '还没有填写关键词和城市',
+    },
+    {
+      key: 'ai',
+      label: 'AI 连接',
+      ok: aiConfigured,
+      detail: aiConfigured ? '已保存凭证，可测试连接' : '还没有配置 AI Key',
+    },
+  ]
+
   return (
-    <div className="h-full overflow-y-auto space-y-4 pr-4">
-      <header>
-        <h1 className="text-lg font-semibold">配置</h1>
-        <p className="text-xs text-muted">所有设置只保存在本地 config.yaml，修改后记得保存。</p>
+    <div className="space-y-4 pr-4">
+      <header className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h1 className="text-lg font-semibold">配置</h1>
+          <p className="text-xs text-muted">所有设置只保存在本地 config.yaml，修改后记得保存。</p>
+        </div>
+        <Button
+          variant="secondary"
+          size="sm"
+          onClick={() => window.dispatchEvent(new Event('openjob-open-onboarding'))}
+        >
+          <Compass className="w-3 h-3 mr-1" />
+          设置向导
+        </Button>
       </header>
         {/* Actions bar */}
-        <div className="flex items-center justify-between sticky top-0 bg-background z-10 py-2">
-          <div className="flex items-center gap-2">
+        <div className="sticky top-0 z-20 -mx-1 flex items-center justify-between gap-2 border-b border-card-border bg-background/95 px-1 py-2 backdrop-blur">
+          <div className="flex min-w-0 items-center gap-2">
             {dirty && <span className="text-xs text-warning">有未保存的更改</span>}
             {message && (
-              <span className={`text-xs ${message.type === 'success' ? 'text-success' : 'text-danger'}`}>
+              <span className={`truncate text-xs ${message.type === 'success' ? 'text-success' : 'text-danger'}`}>
                 {message.text}
               </span>
             )}
@@ -324,8 +388,49 @@ export default function ConfigPage() {
           </div>
         </div>
 
+        <Card className="p-4">
+          <div className="flex flex-wrap items-start justify-between gap-2">
+            <div>
+              <div className="text-sm font-semibold">第一次使用只需要这三项</div>
+              <p className="mt-1 text-xs text-muted">其余设置保持默认即可；需要时再到下方“高级设置”调整。</p>
+            </div>
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={() => window.dispatchEvent(new Event('openjob-open-onboarding'))}
+            >
+              <Compass className="w-3 h-3 mr-1" />
+              打开设置向导
+            </Button>
+          </div>
+          <div className="mt-3 grid gap-2 sm:grid-cols-3">
+            {basicChecks.map(item => (
+              <button
+                key={item.key}
+                type="button"
+                onClick={() => jumpToSection(item.key)}
+                className="rounded-xl border border-card-border bg-surface-hover/60 p-3 text-left transition-soft hover:border-primary/40"
+              >
+                <span className="flex items-center gap-2 text-xs font-semibold text-foreground">
+                  {item.ok
+                    ? <CheckCircle2 className="h-4 w-4 text-success" />
+                    : <Circle className="h-4 w-4 text-muted-3" />}
+                  {item.label}
+                </span>
+                <span className="mt-1 block text-[11px] leading-5 text-muted">{item.detail}</span>
+                <span className="mt-1 block text-[11px] font-semibold text-primary">去设置 →</span>
+              </button>
+            ))}
+          </div>
+        </Card>
+
+        <div className="flex items-center justify-between pt-2">
+          <h2 className="text-sm font-semibold text-foreground">基础设置</h2>
+          <span className="text-[11px] text-muted">日常只需要改这些</span>
+        </div>
+
         {/* Profile Section */}
-        <SectionCard title={<span className="inline-flex items-center gap-6">个人信息<span className="hidden sm:inline"><BrandLogo maxWidth={130} /></span></span>} sectionKey="profile" expanded={expandedSections} toggle={toggleSection}>
+        <SectionCard title="简历与个人信息" sectionKey="profile" expanded={expandedSections} toggle={toggleSection}>
           <div className="space-y-4">
             {/* 品牌识别：与标题同行靠右，不再独占一行留空 */}
             {/* Resume upload */}
@@ -411,7 +516,7 @@ export default function ConfigPage() {
         </SectionCard>
 
         {/* Search Section */}
-        <SectionCard title="搜索设置" sectionKey="search" expanded={expandedSections} toggle={toggleSection}>
+        <SectionCard title="搜索范围" sectionKey="search" expanded={expandedSections} toggle={toggleSection}>
           <div className="space-y-4">
             <div className="overflow-x-auto rounded-2xl border border-card-border bg-surface-hover">
               <table className="w-full min-w-[620px] text-left text-xs">
@@ -510,132 +615,8 @@ export default function ConfigPage() {
             </div>
           </div>
         </SectionCard>
-
-        <SectionCard title="定时采集" sectionKey="collection_schedule" expanded={expandedSections} toggle={toggleSection}>
-          <div className="space-y-4">
-            <div className="rounded-xl border border-primary/20 bg-accent-soft px-3 py-2.5 text-xs leading-5 text-primary">
-              本功能只采集 + AI 评分，且仅在 OpenJob 工作台正在运行时按时执行。不会自动发送招呼语、简历、跟进或 HR 回复；错过时段、浏览器未连接或风控锁生效时只记录跳过，不补跑。
-            </div>
-            <div className="flex items-center justify-between rounded-xl border border-card-border bg-surface-hover px-3 py-2.5">
-              <div>
-                <div className="text-xs font-bold text-foreground">启用工作台内定时采集</div>
-                <div className="mt-0.5 text-[11px] text-muted">关闭后不会创建任何计划任务。</div>
-              </div>
-              <Switch checked={config.collection_schedule?.enabled ?? false} onChange={value => updateConfig('collection_schedule.enabled', value)} />
-            </div>
-            <Field label="每日执行时间">
-              <TagsInput
-                value={Array.isArray(config.collection_schedule?.times) ? config.collection_schedule.times : []}
-                onChange={value => updateConfig('collection_schedule.times', value)}
-                placeholder="输入 09:30 后按回车添加"
-              />
-              <p className="mt-1 text-xs text-muted">使用 24 小时制 HH:MM；同一时间点每天最多执行一次。</p>
-            </Field>
-            <div className="grid gap-3 md:grid-cols-2">
-              <div className="flex items-center justify-between rounded-xl border border-card-border bg-surface-hover px-3 py-2.5 text-xs font-bold text-muted">
-                仅工作日运行
-                <Switch checked={config.collection_schedule?.weekdays_only ?? true} onChange={value => updateConfig('collection_schedule.weekdays_only', value)} />
-              </div>
-              <div className="flex items-center justify-between rounded-xl border border-card-border bg-surface-hover px-3 py-2.5 text-xs font-bold text-muted">
-                今日暂停
-                <Switch
-                  checked={config.collection_schedule?.pause_today_date === todayLocal}
-                  onChange={value => updateConfig('collection_schedule.pause_today_date', value ? todayLocal : '')}
-                />
-              </div>
-            </div>
-            <Field label="每轮每平台最大搜索页数">
-              <Input
-                type="number"
-                min={1}
-                max={10}
-                value={config.collection_schedule?.max_pages ?? 1}
-                onChange={event => updateConfig('collection_schedule.max_pages', Number(event.target.value))}
-              />
-              <p className="mt-1 text-xs text-muted">只作用于计划任务，不会改动你手动采集时的页数设置。</p>
-            </Field>
-            <div>
-              <div className="text-xs font-semibold text-foreground">计划采集平台</div>
-              <div className="mt-2 grid gap-2 sm:grid-cols-3">
-                {SCHEDULE_PLATFORMS.map(platform => {
-                  const selected = (config.collection_schedule?.platforms || ['boss']).includes(platform.id)
-                  return (
-                    <label key={platform.id} className={`flex cursor-pointer items-center gap-2 rounded-xl border px-3 py-2.5 text-xs font-semibold transition-soft ${selected ? 'border-primary/30 bg-accent-soft text-primary' : 'border-card-border bg-card text-muted'}`}>
-                      <input type="checkbox" checked={selected} onChange={event => setScheduledPlatform(platform.id, event.target.checked)} className="h-3.5 w-3.5 accent-primary" />
-                      {platform.label}
-                    </label>
-                  )
-                })}
-              </div>
-              <p className="mt-2 text-xs leading-5 text-muted">平台仍需在“搜索设置”中填写关键词与城市；智联和前程无忧只采集、评分和生成文字，不会自动发送或监听。</p>
-            </div>
-          </div>
-        </SectionCard>
-
-        <SectionCard title="浏览器" sectionKey="browser" expanded={expandedSections} toggle={toggleSection}>
-          <div className="space-y-4">
-            <div className="rounded-xl border border-primary/20 bg-accent-soft px-3 py-2.5 text-xs leading-5 text-primary">
-              OpenJob 通过 Chrome DevTools Protocol 连接你已登录的专用浏览器。Chrome 和 Edge 任选其一；切换后请用对应浏览器重新打开工作台并登录招聘平台。
-            </div>
-            <Field label="允许连接的浏览器">
-              <Select
-                value={config.browser?.engine || 'auto'}
-                onChange={event => updateConfig('browser.engine', event.target.value)}
-              >
-                <option value="auto">自动（Chrome 或 Edge，推荐）</option>
-                <option value="chrome">仅 Google Chrome</option>
-                <option value="edge">仅 Microsoft Edge</option>
-              </Select>
-              <p className="mt-1 text-xs text-muted">保存后立即生效；下次启动时用所选浏览器打开专用 Profile。</p>
-            </Field>
-            <div className="rounded-xl border border-card-border bg-surface-hover px-3 py-3 text-xs leading-5">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="font-semibold text-foreground">当前连接</div>
-                <Button variant="secondary" size="sm" onClick={() => void refreshBrowserStatus()} disabled={browserChecking}>
-                  <RefreshCw className={`mr-1.5 h-3.5 w-3.5 ${browserChecking ? 'animate-spin' : ''}`} />
-                  {browserChecking ? '检测中' : '重新检测'}
-                </Button>
-              </div>
-              <div className="mt-2">
-                {browserStatus?.connected ? (
-                  <div className={browserStatus.accepted ? 'text-success' : 'text-warning'}>
-                    {browserStatus.accepted ? '已连接' : '已连接但不匹配设置'}：
-                    {browserStatus.browser_name || browserStatus.browser_product || '未知浏览器'}
-                    {browserStatus.browser_product ? `（${browserStatus.browser_product}）` : ''}
-                  </div>
-                ) : (
-                  <div className="text-muted">尚未检测到浏览器调试端口。</div>
-                )}
-                {browserStatus?.connected && !browserStatus?.accepted && (
-                  <p className="mt-1 text-warning">
-                    当前设置只允许 {browserStatus.engine === 'edge' ? 'Microsoft Edge' : 'Google Chrome'}；请切换设置，或改用对应浏览器启动。
-                  </p>
-                )}
-                {!browserStatus?.connected && (
-                  <p className="mt-1 text-muted">
-                    Windows 可运行：scripts\windows\start_openjob.ps1 -Browser Auto|Chrome|Edge
-                  </p>
-                )}
-                {browserMessage && <p className="mt-1 text-danger">{browserMessage}</p>}
-              </div>
-            </div>
-          </div>
-        </SectionCard>
-
-        {/* Scoring Section */}
-        <SectionCard title="评分设置" sectionKey="scoring" expanded={expandedSections} toggle={toggleSection}>
-          <div className="space-y-4">
-            <Field label={`通过阈值: ${config.scoring?.threshold || 60}`}>
-              <Slider value={config.scoring?.threshold || 60} onChange={v => updateConfig('scoring.threshold', v)} min={0} max={100} />
-            </Field>
-            <Field label="每轮最大候选数">
-              <Input type="number" value={config.scoring?.max_candidates || 20} onChange={e => updateConfig('scoring.max_candidates', Number(e.target.value))} min={1} max={100} />
-            </Field>
-          </div>
-        </SectionCard>
-
         {/* AI Section */}
-        <SectionCard title="AI 设置" sectionKey="ai" expanded={expandedSections} toggle={toggleSection}>
+        <SectionCard title="AI 连接" sectionKey="ai" expanded={expandedSections} toggle={toggleSection}>
           <div className="space-y-4">
             <Field label="提供商">
               <Select
@@ -740,8 +721,147 @@ export default function ConfigPage() {
           </div>
         </SectionCard>
 
+        <SectionCard title="浏览器" sectionKey="browser" expanded={expandedSections} toggle={toggleSection}>
+          <div className="space-y-4">
+            <div className="rounded-xl border border-primary/20 bg-accent-soft px-3 py-2.5 text-xs leading-5 text-primary">
+              OpenJob 通过 Chrome DevTools Protocol 连接你已登录的专用浏览器。Chrome 和 Edge 任选其一；
+              切换后请用对应浏览器重新打开工作台并登录招聘平台。
+            </div>
+            <Field label="允许连接的浏览器">
+              <Select
+                value={config.browser?.engine || 'auto'}
+                onChange={event => updateConfig('browser.engine', event.target.value)}
+              >
+                <option value="auto">自动（Chrome 或 Edge，推荐）</option>
+                <option value="chrome">仅 Google Chrome</option>
+                <option value="edge">仅 Microsoft Edge</option>
+              </Select>
+              <p className="mt-1 text-xs text-muted">保存后立即生效；下次启动时用所选浏览器打开专用 Profile。</p>
+            </Field>
+            <div className="rounded-xl border border-card-border bg-surface-hover px-3 py-3 text-xs leading-5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="font-semibold text-foreground">当前连接</div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <Button variant="secondary" size="sm" onClick={() => void launchBrowser('chrome')} disabled={browserLaunching !== null}>
+                    {browserLaunching === 'chrome' ? '启动中…' : '启动 Chrome'}
+                  </Button>
+                  <Button variant="secondary" size="sm" onClick={() => void launchBrowser('edge')} disabled={browserLaunching !== null}>
+                    {browserLaunching === 'edge' ? '启动中…' : '启动 Edge'}
+                  </Button>
+                  <Button variant="secondary" size="sm" onClick={() => void refreshBrowserStatus()} disabled={browserChecking}>
+                    <RefreshCw className={`mr-1.5 h-3.5 w-3.5 ${browserChecking ? 'animate-spin' : ''}`} />
+                    {browserChecking ? '检测中' : '重新检测'}
+                  </Button>
+                </div>
+              </div>
+              <div className="mt-2">
+                {browserStatus?.connected ? (
+                  <div className={browserStatus.accepted ? 'text-success' : 'text-warning'}>
+                    {browserStatus.accepted ? '已连接' : '已连接但不匹配设置'}：
+                    {browserStatus.browser_name || browserStatus.browser_product || '未知浏览器'}
+                    {browserStatus.browser_product ? `（${browserStatus.browser_product}）` : ''}
+                  </div>
+                ) : (
+                  <div className="text-muted">尚未检测到浏览器调试端口。</div>
+                )}
+                {browserStatus?.connected && !browserStatus?.accepted && (
+                  <p className="mt-1 text-warning">
+                    当前设置只允许 {browserStatus.engine === 'edge' ? 'Microsoft Edge' : 'Google Chrome'}；
+                    请切换设置，或改用对应浏览器启动。
+                  </p>
+                )}
+                {!browserStatus?.connected && (
+                  <p className="mt-1 text-muted">
+                    Windows 可运行：scripts\windows\start_openjob.ps1 -Browser Auto|Chrome|Edge
+                  </p>
+                )}
+                {browserMessage && <p className="mt-1 text-danger">{browserMessage}</p>}
+              </div>
+            </div>
+          </div>
+        </SectionCard>
+
+        <div className="flex items-center justify-between pt-4">
+          <h2 className="text-sm font-semibold text-foreground">高级设置</h2>
+          <span className="text-[11px] text-muted">保持默认即可；会影响采集与发送节奏</span>
+        </div>
+
+        <SectionCard title="定时采集（可选）" sectionKey="collection_schedule" expanded={expandedSections} toggle={toggleSection}>
+          <div className="space-y-4">
+            <div className="rounded-xl border border-primary/20 bg-accent-soft px-3 py-2.5 text-xs leading-5 text-primary">
+              本功能只采集 + AI 评分，且仅在 OpenJob 工作台正在运行时按时执行。不会自动发送招呼语、简历、跟进或 HR 回复；错过时段、浏览器未连接或风控锁生效时只记录跳过，不补跑。
+            </div>
+            <div className="flex items-center justify-between rounded-xl border border-card-border bg-surface-hover px-3 py-2.5">
+              <div>
+                <div className="text-xs font-bold text-foreground">启用工作台内定时采集</div>
+                <div className="mt-0.5 text-[11px] text-muted">关闭后不会创建任何计划任务。</div>
+              </div>
+              <Switch checked={config.collection_schedule?.enabled ?? false} onChange={value => updateConfig('collection_schedule.enabled', value)} />
+            </div>
+            <Field label="每日执行时间">
+              <TagsInput
+                value={Array.isArray(config.collection_schedule?.times) ? config.collection_schedule.times : []}
+                onChange={value => updateConfig('collection_schedule.times', value)}
+                placeholder="输入 09:30 后按回车添加"
+              />
+              <p className="mt-1 text-xs text-muted">使用 24 小时制 HH:MM；同一时间点每天最多执行一次。</p>
+            </Field>
+            <div className="grid gap-3 md:grid-cols-2">
+              <div className="flex items-center justify-between rounded-xl border border-card-border bg-surface-hover px-3 py-2.5 text-xs font-bold text-muted">
+                仅工作日运行
+                <Switch checked={config.collection_schedule?.weekdays_only ?? true} onChange={value => updateConfig('collection_schedule.weekdays_only', value)} />
+              </div>
+              <div className="flex items-center justify-between rounded-xl border border-card-border bg-surface-hover px-3 py-2.5 text-xs font-bold text-muted">
+                今日暂停
+                <Switch
+                  checked={config.collection_schedule?.pause_today_date === todayLocal}
+                  onChange={value => updateConfig('collection_schedule.pause_today_date', value ? todayLocal : '')}
+                />
+              </div>
+            </div>
+            <Field label="每轮每平台最大搜索页数">
+              <Input
+                type="number"
+                min={1}
+                max={10}
+                value={config.collection_schedule?.max_pages ?? 1}
+                onChange={event => updateConfig('collection_schedule.max_pages', Number(event.target.value))}
+              />
+              <p className="mt-1 text-xs text-muted">只作用于计划任务，不会改动你手动采集时的页数设置。</p>
+            </Field>
+            <div>
+              <div className="text-xs font-semibold text-foreground">计划采集平台</div>
+              <div className="mt-2 grid gap-2 sm:grid-cols-3">
+                {SCHEDULE_PLATFORMS.map(platform => {
+                  const selected = (config.collection_schedule?.platforms || ['boss']).includes(platform.id)
+                  return (
+                    <label key={platform.id} className={`flex cursor-pointer items-center gap-2 rounded-xl border px-3 py-2.5 text-xs font-semibold transition-soft ${selected ? 'border-primary/30 bg-accent-soft text-primary' : 'border-card-border bg-card text-muted'}`}>
+                      <input type="checkbox" checked={selected} onChange={event => setScheduledPlatform(platform.id, event.target.checked)} className="h-3.5 w-3.5 accent-primary" />
+                      {platform.label}
+                    </label>
+                  )
+                })}
+              </div>
+              <p className="mt-2 text-xs leading-5 text-muted">平台仍需在“搜索设置”中填写关键词与城市；智联和前程无忧只采集、评分和生成文字，不会自动发送或监听。</p>
+            </div>
+          </div>
+        </SectionCard>
+
+        {/* Scoring Section */}
+        <SectionCard title="评分阈值" sectionKey="scoring" expanded={expandedSections} toggle={toggleSection}>
+          <div className="space-y-4">
+            <Field label={`通过阈值: ${config.scoring?.threshold || 60}`}>
+              <Slider value={config.scoring?.threshold || 60} onChange={v => updateConfig('scoring.threshold', v)} min={0} max={100} />
+            </Field>
+            <Field label="每轮最大候选数">
+              <Input type="number" value={config.scoring?.max_candidates || 20} onChange={e => updateConfig('scoring.max_candidates', Number(e.target.value))} min={1} max={100} />
+            </Field>
+          </div>
+        </SectionCard>
+
+
         {/* Anti-monitoring Section */}
-        <SectionCard title="反监测设置" sectionKey="collection" expanded={expandedSections} toggle={toggleSection}>
+        <SectionCard title="节奏与安全（高级）" sectionKey="collection" expanded={expandedSections} toggle={toggleSection}>
           <div className="space-y-4">
             <div className="grid gap-4 md:grid-cols-2">
               <Field label="BOSS 单日搜索页上限">
@@ -829,7 +949,7 @@ export default function ConfigPage() {
         </SectionCard>
 
         {/* Monitor Section */}
-        <SectionCard title="监控设置" sectionKey="monitor" expanded={expandedSections} toggle={toggleSection}>
+        <SectionCard title="回复监测（高级）" sectionKey="monitor" expanded={expandedSections} toggle={toggleSection}>
           <div className="space-y-4">
             <Field label="检查间隔 (分钟)">
               <Input type="number" value={config.monitor?.interval || 30} onChange={e => updateConfig('monitor.interval', Number(e.target.value))} min={1} max={120} />
@@ -861,7 +981,7 @@ export default function ConfigPage() {
         </SectionCard>
 
         {/* Follow-up Section */}
-        <SectionCard title="跟进设置" sectionKey="follow_up" expanded={expandedSections} toggle={toggleSection}>
+        <SectionCard title="自动跟进（可选）" sectionKey="follow_up" expanded={expandedSections} toggle={toggleSection}>
           <div className="space-y-4">
             <div className="flex items-center justify-between">
               <label className="text-xs text-foreground">启用自动跟进</label>
@@ -878,7 +998,7 @@ export default function ConfigPage() {
         </SectionCard>
 
         {/* Dedup Section */}
-        <SectionCard title="去重设置" sectionKey="dedup" expanded={expandedSections} toggle={toggleSection}>
+        <SectionCard title="去重与历史" sectionKey="dedup" expanded={expandedSections} toggle={toggleSection}>
           <div className="space-y-4">
             <Field label="历史记录文件路径">
               <Input value={config.dedup?.history_file || ''} onChange={e => updateConfig('dedup.history_file', e.target.value)} />
@@ -895,7 +1015,7 @@ function SectionCard({ title, sectionKey, expanded, toggle, children }: {
 }) {
   const isExpanded = expanded[sectionKey] ?? false
   return (
-    <Card>
+    <Card id={`section-${sectionKey}`} className="scroll-mt-24">
       <button
         className="w-full flex items-center justify-between p-4 transition-colors hover:bg-surface-hover"
         onClick={() => toggle(sectionKey)}

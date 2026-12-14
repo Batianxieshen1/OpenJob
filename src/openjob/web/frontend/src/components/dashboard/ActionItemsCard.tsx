@@ -27,8 +27,11 @@ export function ActionItemsCard({ pendingCount, needsResumeCount, sendErrorsCoun
       <div className="flex items-center justify-between">
         <h3 className="text-[15px] font-semibold">需要你处理</h3>
         {attention > 0 && (
-          <span className="rounded-full bg-warning/15 px-2.5 py-1 text-[11px] font-semibold text-warning tabular-nums">
-            {attention} 项优先
+          <span
+            className="rounded-full bg-warning/15 px-2.5 py-1 text-[11px] font-semibold text-warning tabular-nums"
+            title="HR 要简历 + 发送失败 + 待回复；待确认岗位数量见下方第一个格子"
+          >
+            {attention} 项需优先
           </span>
         )}
       </div>
@@ -57,7 +60,7 @@ export function ActionItemsCard({ pendingCount, needsResumeCount, sendErrorsCoun
         onClick={() => { window.location.href = '/confirm' }}
         className="mt-3 flex items-center justify-center gap-1 rounded-full border border-card-border py-2 text-xs font-semibold text-muted transition-soft hover:border-primary/40 hover:text-primary"
       >
-        进入投递确认
+        进入投递确认{pendingCount > 0 ? `（${pendingCount}）` : ''}
         <ArrowUpRight className="h-3.5 w-3.5" />
       </button>
     </section>

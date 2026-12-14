@@ -1,6 +1,6 @@
 import { useLayoutEffect, useRef } from 'react'
 import { NavLink, useLocation } from 'react-router-dom'
-import { Moon, Sun } from 'lucide-react'
+import { Moon, Sun, HelpCircle } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { cn } from '@/lib/utils'
 
@@ -147,17 +147,26 @@ export function Header() {
       </div>
 
       <div className="flex shrink-0 items-center gap-2.5 text-xs text-muted">
-        <div className="hidden items-center gap-1.5 md:flex" title="本地服务状态">
-          <span className="breathe inline-block h-1.5 w-1.5 rounded-full bg-success" />
-          <span>本地服务</span>
+        <div className="hidden h-4 items-center gap-1.5 md:flex" title="本地服务状态">
+          <span className="breathe inline-block h-1.5 w-1.5 shrink-0 rounded-full bg-success" />
+          <span className="leading-none">本地服务</span>
         </div>
         <span
-          className="hidden font-mono tabular-nums text-foreground sm:inline"
+          className="hidden h-4 items-center gap-1.5 font-mono tabular-nums text-foreground sm:flex"
           title={(inWindow ? '发送窗口内（09:00-16:00）' : '发送窗口外（09:00-16:00）') + ' · 本地时区 ' + (Intl.DateTimeFormat().resolvedOptions().timeZone || 'local')}
         >
-          <span className={cn('mr-1.5 inline-block h-1.5 w-1.5 rounded-full align-middle', inWindow ? 'bg-success' : 'bg-muted-3')} />
-          {formatClock(now)}
+          <span className={cn('inline-block h-1.5 w-1.5 shrink-0 rounded-full', inWindow ? 'bg-success' : 'bg-muted-3')} />
+          <span className="leading-none">{formatClock(now)}</span>
         </span>
+        <button
+          type="button"
+          onClick={() => window.dispatchEvent(new Event('openjob-open-onboarding'))}
+          aria-label="打开设置向导"
+          title="设置向导"
+          className="flex h-9 w-9 items-center justify-center rounded-full border border-card-border bg-card text-muted transition-soft hover:-translate-y-px hover:text-foreground active:scale-95"
+        >
+          <HelpCircle className="h-4 w-4" />
+        </button>
         <button
           type="button"
           onClick={toggleTheme}

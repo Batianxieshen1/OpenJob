@@ -568,7 +568,7 @@ const markManuallySent = async (job: Job) => {
           <Button variant="secondary" size="sm" disabled={!items.length} onClick={toggleCurrentPage}>
             {allPageSelected ? '取消选择本页' : '选择本页'}
           </Button>
-          <Button variant="secondary" size="sm" disabled={!total} onClick={() => void selectAllFiltered()}>全选筛选结果 ({total})</Button>
+          <Button variant="secondary" size="sm" className="hidden sm:inline-flex" disabled={!total} onClick={() => void selectAllFiltered()}>全选筛选结果 ({total})</Button>
           {selectedIds.length > 0 && <Button variant="ghost" size="sm" onClick={() => setSelectedIds([])}>清空选择</Button>}
         </div>
         <span key={total} className="tick-pop inline-block rounded-full border border-card-border bg-card px-3 py-2 text-muted">筛选结果 <AnimatedNumber value={total} className="font-bold text-foreground tabular-nums" /> 个 · 已过滤待放行 <AnimatedNumber value={filteredInResult} className="font-bold text-foreground tabular-nums" /> 个</span>
@@ -588,14 +588,46 @@ const markManuallySent = async (job: Job) => {
             放行筛选结果（已过滤 {filteredInResult} 个，含评分预览）
           </Button>
         )}
-        {/* 更多：低频分析/输出操作 */}
+        {/* 更多：低频分析/输出操作。桌面展开；移动端收进“更多”菜单，避免工具栏堆成 5 行 */}
         <div className="ml-auto flex flex-wrap items-center gap-2">
-          <Button variant="ghost" size="sm" onClick={() => void startQuickScoring()} disabled={quickScoring || !total}>
+          <Button variant="ghost" size="sm" className="hidden sm:inline-flex" onClick={() => void startQuickScoring()} disabled={quickScoring || !total}>
             {quickScoring ? '评分中…' : '一键 AI 评分'}
           </Button>
           <Button variant="ghost" size="sm" className="hidden sm:inline-flex" onClick={() => setShowScoreDialog(true)}>评分选项</Button>
-          <Button variant="ghost" size="sm" onClick={() => { setShowRecycleBin(true); void loadRecycleBin() }}><Trash2 className="mr-1 h-3.5 w-3.5" />回收站 ({recycleJobs.length})</Button>
-          <ExportMenu onExport={exportJobs} hasSelection={selectedIds.length > 0} hasFiltered={total > 0} />
+          <Button variant="ghost" size="sm" className="hidden sm:inline-flex" onClick={() => { setShowRecycleBin(true); void loadRecycleBin() }}><Trash2 className="mr-1 h-3.5 w-3.5" />回收站 ({recycleJobs.length})</Button>
+          <div className="hidden sm:block"><ExportMenu onExport={exportJobs} hasSelection={selectedIds.length > 0} hasFiltered={total > 0} /></div>
+          <details className="relative sm:hidden">
+            <summary className="flex h-8 cursor-pointer list-none items-center rounded-md border border-card-border bg-card px-3 text-xs font-medium text-foreground">
+              更多
+            </summary>
+            <div className="pop-in absolute right-0 top-9 z-30 w-52 rounded-2xl border border-card-border bg-card p-1.5 shadow-pop">
+              {[
+                {
+                  label: quickScoring ? '评分中…' : '一键 AI 评分',
+                  disabled: quickScoring || !total,
+                  run: () => void startQuickScoring(),
+                },
+                { label: '评分选项', disabled: false, run: () => setShowScoreDialog(true) },
+                { label: `回收站（${recycleJobs.length}）`, disabled: false, run: () => { setShowRecycleBin(true); void loadRecycleBin() } },
+                { label: `全选筛选结果（${total}）`, disabled: !total, run: () => void selectAllFiltered() },
+                { label: '导出筛选结果（XLSX）', disabled: !total, run: () => void exportJobs('xlsx', 'filtered') },
+              ].map(item => (
+                <button
+                  key={item.label}
+                  type="button"
+                  disabled={item.disabled}
+                  onClick={(event) => {
+                    item.run()
+                    const details = event.currentTarget.closest('details')
+                    if (details) details.open = false
+                  }}
+                  className="block w-full rounded-xl px-3 py-2 text-left text-xs font-medium text-foreground transition-colors hover:bg-surface-hover disabled:cursor-not-allowed disabled:opacity-40"
+                >
+                  {item.label}
+                </button>
+              ))}
+            </div>
+          </details>
         </div>
       </div>
       {notice && <Notice text={notice} className="mb-4 rounded-xl" />}

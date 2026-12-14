@@ -176,14 +176,14 @@ export function JobsTable({ refreshKey,
   const columnCount = hasActions ? 8 : 7
 
   return (
-    <Card>
+    <Card className="min-w-0 max-w-full">
       <CardHeader className="flex flex-row items-center justify-between">
         <CardTitle>岗位列表</CardTitle>
         <span className="text-xs text-muted">{total} 条记录</span>
       </CardHeader>
-      <CardContent className="p-0">
-        {/* 移动端（<lg）使用岗位卡片；桌面端保持表格 */}
-        <div className="space-y-2 px-3 pb-3 lg:hidden">
+      <CardContent className="min-w-0 max-w-full p-0">
+        {/* 移动端/平板（<xl）使用岗位卡片；宽屏保持表格 */}
+        <div className="space-y-2 px-3 pb-3 xl:hidden">
           {jobs.map(job => {
             const isExternalPlatform = job.source_platform === 'zhilian' || job.source_platform === '51job'
             const externalUrl = safeExternalJobUrl(job)
@@ -193,11 +193,11 @@ export function JobsTable({ refreshKey,
               <div
                 key={job.id}
                 className={cn(
-                  'rounded-card border p-4 transition-soft',
+                  'rounded-card border p-4 transition-soft lg:grid lg:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)_auto] lg:grid-rows-[auto_auto] lg:items-center lg:gap-x-4 lg:gap-y-1 lg:py-3',
                   isSelected ? 'border-primary bg-accent-soft/40' : 'border-card-border bg-card'
                 )}
               >
-                <div className="flex items-start justify-between gap-2">
+                <div className="flex items-start justify-between gap-2 lg:col-start-1 lg:row-span-2 lg:items-center">
                   <label className="flex min-w-0 items-start gap-2">
                     <input
                       type="checkbox"
@@ -226,9 +226,9 @@ export function JobsTable({ refreshKey,
                       </span>
                     </span>
                   </label>
-                  <ScoreBadge score={job.score || 0} />
+                  <span className="shrink-0 lg:hidden"><ScoreBadge score={job.score || 0} /></span>
                 </div>
-                <div className="mt-2.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted">
+                <div className="mt-2.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted lg:col-start-2 lg:row-start-1 lg:mt-0 lg:self-end">
                   <span>{job.city || '未识别'}</span>
                   <span className="text-muted-3">·</span>
                   <span>{job.salary || '-'}</span>
@@ -237,14 +237,15 @@ export function JobsTable({ refreshKey,
 <ReplyBadge job={job} />
 <SourceBadge job={job} />
                 </div>
-                <div className="mt-1.5 flex flex-wrap items-center gap-2 text-[11px] text-muted-3">
+                <div className="mt-1.5 flex flex-wrap items-center gap-2 text-[11px] text-muted-3 lg:col-start-2 lg:row-start-2 lg:mt-0 lg:self-start">
                   <span className="rounded-full bg-accent-soft px-1.5 py-0.5 font-semibold text-primary">
                     {job.source_platform === 'zhilian' ? '智联' : job.source_platform === '51job' ? '51job' : 'BOSS'}
                   </span>
                   <span>{job.hr_active || '活跃度未知'}</span>
                   <span>· {timeAgo(job.created_at)}</span>
                 </div>
-                <div className="mt-3 flex flex-wrap gap-1.5 border-t border-card-border pt-2.5">
+                <div className="mt-3 flex flex-wrap items-center gap-1.5 border-t border-card-border pt-2.5 lg:col-start-3 lg:row-span-2 lg:mt-0 lg:flex-nowrap lg:border-0 lg:pt-0">
+                  <span className="hidden shrink-0 lg:block"><ScoreBadge score={job.score || 0} /></span>
                   {onDetail && (
                     <button
                       type="button"
@@ -300,7 +301,7 @@ export function JobsTable({ refreshKey,
           )}
         </div>
 
-        <div className="hidden overflow-x-auto lg:block">
+        <div className="table-scroll hidden w-full min-w-0 max-w-full overflow-x-auto xl:block">
           <table className="w-full min-w-[860px] text-sm">
             <thead>
               <tr className="border-b border-card-border bg-surface-hover text-xs text-muted">

@@ -97,10 +97,23 @@ export function AutomationControlCard({ activeTask, quota, modePending, onRunFul
             {activeTask?.status === 'stopping' ? '停止中…' : `停止${activeTask?.label || '任务'}`}
           </button>
         ) : (
-          <div className={`flex h-8 w-full items-center justify-center rounded-full border border-dashed text-[11px] ${
-            dark ? 'border-shell/30 text-shell/70 dark:text-white/70' : 'border-card-border text-muted-3'
-          }`}>
-            启动入口在上方主按钮
+          <div className="flex gap-2">
+            <button
+              type="button"
+              onClick={onRunFullFlow}
+              disabled={!onRunFullFlow || modePending !== null}
+              className="flex h-9 flex-1 items-center justify-center gap-1.5 rounded-full bg-primary text-xs font-semibold text-white transition-soft hover:bg-primary/90 disabled:opacity-50"
+            >
+              启动全流程
+              <ArrowUpRight className="h-3.5 w-3.5" />
+            </button>
+            <button
+              type="button"
+              onClick={() => { window.location.href = '/config?section=throttle' }}
+              className="flex h-9 items-center justify-center rounded-full border border-card-border px-3 text-xs font-semibold text-muted transition-soft hover:border-primary/40 hover:text-foreground"
+            >
+              调整节奏
+            </button>
           </div>
         )}
       </div>

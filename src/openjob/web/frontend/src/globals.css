@@ -654,3 +654,22 @@ main,
   100% { opacity: 0; transform: scale(2.4); }
 }
 
+/* 岗位表格横向滚动条：Windows 默认自动隐藏滚动条，用户容易以为右侧没有内容 */
+.table-scroll {
+  scrollbar-width: thin;
+  scrollbar-color: rgb(var(--border-c)) transparent;
+}
+.table-scroll::-webkit-scrollbar {
+  height: 9px;
+}
+.table-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+.table-scroll::-webkit-scrollbar-thumb {
+  background: rgb(var(--border-c));
+  border-radius: 999px;
+}
+.table-scroll::-webkit-scrollbar-thumb:hover {
+  background: rgb(var(--text-3));
+}
+
