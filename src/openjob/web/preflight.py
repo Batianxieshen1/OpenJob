@@ -21,6 +21,85 @@ from openjob.collection.orchestrator import normalize_collection_options
 
 
 VALID_MODES = {"full", "collect", "rescore", "monitor"}
+SUPPORTED_BROWSER_ENGINES = {"auto", "chrome", "edge"}
+_BROWSER_ENGINE_LABELS = {
+	"auto": "Chrome 或 Edge",
+	"chrome": "Google Chrome",
+	"edge": "Microsoft Edge",
+}
+_BROWSER_KIND_LABELS = {
+	"chrome": "Google Chrome",
+	"edge": "Microsoft Edge",
+	"chromium": "Chromium",
+	"unknown": "未知浏览器",
+}
+_BROWSER_ENGINE_MISSING_MESSAGES = {
+	"auto": (
+		"没有连接到开启远程调试的浏览器（Chrome / Edge）",
+		"请启动 Chrome 或 Edge 的专用窗口并开启远程调试端口 9222，登录招聘平台后重新检测。"
+		"Windows 可用 scripts/windows/start_openjob.ps1 -Browser Auto|Chrome|Edge 一键启动。",
+	),
+	"chrome": (
+		"没有连接到开启远程调试的 Google Chrome",
+		"请打开 Chrome，访问 chrome://inspect/#remote-debugging 并开启 Allow remote debugging，"
+		"或运行 scripts/windows/start_openjob.ps1 -Browser Chrome，然后重新检测。",
+	),
+	"edge": (
+		"没有连接到开启远程调试的 Microsoft Edge",
+		"请运行 scripts/windows/start_openjob.ps1 -Browser Edge，或用 "
+		"msedge.exe --remote-debugging-port=9222 --user-data-dir=<专用目录> 启动 Edge 后重新检测。",
+	),
+}
+
+
+def _browser_engine(config: dict) -> str:
+	"""Return the configured engine, defaulting to auto for partial configs."""
+	browser = config.get("browser") if isinstance(config, dict) else None
+	engine = str((browser or {}).get("engine") or "auto").strip().lower()
+	return engine if engine in SUPPORTED_BROWSER_ENGINES else "auto"
+
+
+def _browser_kind(browser_name: str, product: str) -> str:
+	"""Map a CDP browser identity to chrome, edge, chromium or unknown."""
+	name = browser_name.lower()
+	product = product.lower()
+	if "edge" in name or product.startswith("edg/"):
+		return "edge"
+	if "chromium" in name or product.startswith("chromium/"):
+		return "chromium"
+	if "chrome" in name or product.startswith("chrome/"):
+		return "chrome"
+	return "unknown"
+
+
+def _engine_accepts(engine: str, kind: str) -> bool:
+	"""Only Chrome and Edge are supported; generic Chromium builds stay rejected."""
+	if engine == "chrome":
+		return kind == "chrome"
+	if engine == "edge":
+		return kind == "edge"
+	return kind in {"chrome", "edge"}
+
+
+def browser_connection_state(config: dict) -> dict[str, Any]:
+	"""Return a compact browser status for the workbench settings page."""
+	result = run_browser_diagnostics(config)
+	engine = _browser_engine(config)
+	product = str(result.get("browser_product") or "").strip()
+	name = str(result.get("browser_name") or "").strip()
+	connected = bool(result.get("chrome"))
+	kind = _browser_kind(name, product) if connected else ""
+	accepted = connected and _engine_accepts(engine, kind)
+	return {
+		"ok": bool(result.get("runtime")) and accepted,
+		"runtime": bool(result.get("runtime")),
+		"connected": connected,
+		"accepted": accepted,
+		"engine": engine,
+		"browser_name": name or _BROWSER_KIND_LABELS.get(kind, ""),
+		"browser_product": product,
+		"error": str((result.get("errors") or [""])[0]),
+	}
 
 
 def collect_preflight_checks(mode: str, config: dict, options: dict | None = None) -> list[dict[str, str]]:
@@ -282,45 +361,44 @@ def check_browser_connection(config: dict, collection_options: dict | None = Non
 		checks.append(_check("browser_runtime", "浏览器运行组件", "error", message, detail, "browser"))
 
 	if result.get("runtime") and not result.get("chrome"):
+		engine = _browser_engine(config)
 		checks.append(
 			_check(
 				"chrome_connection",
-				"Chrome 远程调试",
+				"浏览器远程调试",
 				"error",
-				"没有连接到开启远程调试的 Google Chrome",
-				"请打开 Google Chrome，访问 chrome://inspect/#remote-debugging，并开启 Allow remote debugging，然后重新检测。",
+				_BROWSER_ENGINE_MISSING_MESSAGES[engine][0],
+				_BROWSER_ENGINE_MISSING_MESSAGES[engine][1],
 				"browser",
 			)
 		)
 	elif result.get("chrome"):
 		product = str(result.get("browser_product") or "").strip()
 		browser_name = str(result.get("browser_name") or "").strip()
-		is_google_chrome = (
-			browser_name in {"Google Chrome", "Google Chrome Canary"}
-			if browser_name
-			else not product or product.startswith("Chrome/")
-		)
-		if not is_google_chrome:
-			detected_browser = browser_name or product
+		kind = _browser_kind(browser_name, product)
+		engine = _browser_engine(config)
+		detected_browser = browser_name or product or "未知浏览器"
+		if not _engine_accepts(engine, kind):
+			expected = _BROWSER_ENGINE_LABELS[engine]
 			checks.append(
 				_check(
 					"chrome_product",
 					"浏览器类型",
 					"error",
-					f"当前连接的不是 Google Chrome（{detected_browser}）",
-					"请关闭当前调试连接，改用 Google Chrome 开启远程调试后重新检测。",
+					f"当前连接的是 {detected_browser}，不在 browser.engine={engine} 允许范围内",
+					f"请改用 {expected} 开启远程调试；或将 config.yaml 中的 browser.engine 改为 auto，让 OpenJob 接受 Chrome 或 Edge。",
 					"browser",
 				)
 			)
 		else:
-			browser_text = browser_name or product
-			product_text = f"（{browser_text}）" if browser_text else ""
+			browser_text = browser_name or _BROWSER_KIND_LABELS.get(kind) or product
+			product_text = f"（{product}）" if product and product != browser_text else ""
 			checks.append(
 				_check(
 					"chrome_connection",
-					"Chrome 远程调试",
+					"浏览器远程调试",
 					"pass",
-					f"Google Chrome 已连接{product_text}",
+					f"{browser_text} 已连接{product_text}",
 					"远程调试连接正常。",
 				)
 			)
@@ -338,7 +416,7 @@ def check_browser_connection(config: dict, collection_options: dict | None = Non
 							"BOSS 直聘登录",
 							"warning",
 							"BOSS 直聘可能尚未登录",
-							"请在已连接的 Google Chrome 中完成登录，再开始任务。",
+							"请在已连接的浏览器中完成登录，再开始任务。",
 							"browser",
 						)
 					)
@@ -359,7 +437,7 @@ def check_browser_connection(config: dict, collection_options: dict | None = Non
 						"BOSS 直聘页面",
 						"warning",
 						"未发现已打开的 BOSS 直聘页面",
-						"请在已连接的 Google Chrome 中打开 www.zhipin.com 并确认已经登录。",
+						"请在已连接的浏览器中打开 www.zhipin.com 并确认已经登录。",
 						"browser",
 					)
 				)
@@ -370,11 +448,11 @@ def check_browser_connection(config: dict, collection_options: dict | None = Non
 			if state == "ready":
 				checks.append(_check("zhilian_tab", "智联招聘页面", "pass", "智联搜索页可用，未发现登录墙", "采集不会点击投递或申请按钮。"))
 			elif state == "login_required":
-				checks.append(_check("zhilian_login", "智联招聘登录", "error", "智联页面要求登录", "请在已连接的 Google Chrome 中完成智联登录后重新检查。", "browser"))
+				checks.append(_check("zhilian_login", "智联招聘登录", "error", "智联页面要求登录", "请在已连接的浏览器中完成智联登录后重新检查。", "browser"))
 			elif state == "blocked":
 				checks.append(_check("zhilian_blocked", "智联页面状态", "error", "智联页面受到拦截", str(page_state.get("message") or "请人工处理验证码、频率限制或账号异常。"), "browser"))
 			elif state == "missing":
-				checks.append(_check("zhilian_tab", "智联招聘页面", "error", "未发现已打开的智联招聘页面", "请在已连接的 Google Chrome 中打开已登录的智联职位页后重新检查。", "browser"))
+				checks.append(_check("zhilian_tab", "智联招聘页面", "error", "未发现已打开的智联招聘页面", "请在已连接的浏览器中打开已登录的智联职位页后重新检查。", "browser"))
 			else:
 				checks.append(_check("zhilian_page", "智联页面结构", "error", "未识别到智联搜索页", str(page_state.get("message") or "请打开智联职位搜索页后重新检查。"), "browser"))
 	return checks

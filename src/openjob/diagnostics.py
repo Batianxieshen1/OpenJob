@@ -28,12 +28,12 @@ def check_chrome() -> dict[str, str]:
 
         with urlopen("http://127.0.0.1:9222/json/version", timeout=3) as response:
             payload = json.loads(response.read().decode("utf-8", errors="replace"))
-        browser = str(payload.get("Browser") or "Chrome")
-        return _result("Chrome 调试连接", PASS, f"9222 端口在线（{browser}）")
+        browser = str(payload.get("Browser") or "未知浏览器")
+        return _result("浏览器调试连接", PASS, f"9222 端口在线（{browser}）")
     except Exception:
         return _result(
-            "Chrome 调试连接", FAIL, "专用 Chrome 未连接（9222 端口无响应）",
-            "用 scripts/windows/start_openjob.ps1 启动，或 chrome.exe 加 --remote-debugging-port=9222 重开",
+            "浏览器调试连接", FAIL, "专用浏览器未连接（9222 端口无响应）",
+            "用 scripts/windows/start_openjob.ps1 启动，或用 chrome.exe / msedge.exe 加 --remote-debugging-port=9222 重开",
         )
 
 

@@ -117,14 +117,14 @@ function taskErrorFeedback(error: string) {
     || normalized.includes('not connected')
   ) {
     return {
-      title: 'Google Chrome 连接中断',
-      detail: '请确认 Google Chrome 正在运行且已开启远程调试，再点击上方“重新检查”。',
+      title: '浏览器连接中断',
+      detail: '请确认 Chrome 或 Edge 正在运行且已开启远程调试，再点击上方“重新检查”。',
     }
   }
   if (normalized.includes('zhipin') || normalized.includes('登录') || normalized.includes('login')) {
     return {
       title: '招聘平台页面或登录状态异常',
-      detail: '请在已连接的 Google Chrome 中打开 BOSS 直聘并确认账号仍处于登录状态。',
+      detail: '请在已连接的 Chrome 或 Edge 中打开 BOSS 直聘并确认账号仍处于登录状态。',
     }
   }
   return {
@@ -451,7 +451,7 @@ export default function DashboardPage() {
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div>
               <div className="text-sm font-semibold">任务运行状态</div>
-              <p className="mt-1 text-xs leading-5 text-muted">如果点击后浏览器没有反应，请先打开 BOSS 直聘并确认已登录；常见失败原因是 BOSS 未登录或 Chrome 调试连接不可用。</p>
+              <p className="mt-1 text-xs leading-5 text-muted">如果点击后浏览器没有反应，请先打开 BOSS 直聘并确认已登录；常见失败原因是 BOSS 未登录或浏览器调试连接不可用。</p>
             </div>
             <span className="rounded-full bg-accent-soft px-3 py-1 text-xs font-semibold text-primary">
               {activeTask.label}

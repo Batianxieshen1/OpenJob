@@ -196,6 +196,14 @@ async function capture(browser) {
   results.push({ test: 'config-scheduled-collection-controls', ok: config.text.includes('定时采集') && config.text.includes('只采集 + AI 评分') });
   results.push({ test: 'config-platform-capability-copy', ok: config.text.includes('不会自动发送或监听') });
 
+  const browserConfig = await open(page, '/config?section=browser', 1280);
+  results.push({
+    test: 'config-browser-engine-selector',
+    ok: browserConfig.text.includes('允许连接的浏览器')
+      && browserConfig.text.includes('自动（Chrome 或 Edge，推荐）')
+      && browserConfig.text.includes('当前连接'),
+  });
+
   // P1 收尾：深色主题验收（Dashboard/Jobs/Confirm 无溢出 + day_off 提示）
   for (const [route, name] of [['/', 'dashboard'], ['/jobs', 'jobs'], ['/confirm', 'confirm']]) {
     const width = name === 'dashboard' ? 1280 : 390;

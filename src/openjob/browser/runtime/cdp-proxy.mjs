@@ -1,6 +1,6 @@
 #!/usr/bin/env node
-// OpenJob Browser Runtime - local HTTP-to-CDP bridge for the user's Chrome session.
-// Requires Chrome remote debugging and Node.js 22+ (or the ws module fallback).
+// OpenJob Browser Runtime - local HTTP-to-CDP bridge for the user's Chrome or Edge session.
+// Requires remote debugging on Chrome/Edge and Node.js 22+ (or the ws module fallback).
 
 import http from 'node:http';
 import { URL } from 'node:url';
@@ -48,18 +48,21 @@ function activePortFiles() {
     return [
       path.join(home, 'Library/Application Support/Google/Chrome/DevToolsActivePort'),
       path.join(home, 'Library/Application Support/Google/Chrome Canary/DevToolsActivePort'),
+      path.join(home, 'Library/Application Support/Microsoft Edge/DevToolsActivePort'),
       path.join(home, 'Library/Application Support/Chromium/DevToolsActivePort'),
     ];
   }
   if (os.platform() === 'linux') {
     return [
       path.join(home, '.config/google-chrome/DevToolsActivePort'),
+      path.join(home, '.config/microsoft-edge/DevToolsActivePort'),
       path.join(home, '.config/chromium/DevToolsActivePort'),
     ];
   }
   if (os.platform() === 'win32') {
     return [
       path.join(localAppData, 'Google/Chrome/User Data/DevToolsActivePort'),
+      path.join(localAppData, 'Microsoft/Edge/User Data/DevToolsActivePort'),
       path.join(localAppData, 'Chromium/User Data/DevToolsActivePort'),
     ];
   }
@@ -87,6 +90,17 @@ async function getChromeVersion(port) {
   }
 }
 
+function browserNameFor(product, filePath = '') {
+  if (product?.startsWith('Edg/')) return 'Microsoft Edge';
+  if (product?.startsWith('Chrome/')) return 'Google Chrome';
+  if (product?.startsWith('Chromium/')) return 'Chromium';
+  if (filePath.includes('Microsoft Edge') || filePath.includes('microsoft-edge')) return 'Microsoft Edge';
+  if (filePath.includes('Chrome Canary')) return 'Google Chrome Canary';
+  if (filePath.includes('Chromium')) return 'Chromium';
+  if (filePath) return 'Google Chrome';
+  return '未知浏览器';
+}
+
 async function discoverChromePort() {
   for (const filePath of activePortFiles()) {
     try {
@@ -95,11 +109,7 @@ async function discoverChromePort() {
       if (port > 0 && port < 65536 && await checkPort(port)) {
         const wsPath = lines[1] || null;
         const version = await getChromeVersion(port);
-        const browserName = filePath.includes('Chromium')
-          ? 'Chromium'
-          : filePath.includes('Chrome Canary')
-            ? 'Google Chrome Canary'
-            : 'Google Chrome';
+        const browserName = browserNameFor(version?.Browser || null, filePath);
         // 文件里的 wsPath 是上次会话的浏览器 GUID，跨会话必失效；
         // 一律优先用在线 /json/version 返回的新鲜地址，文件路径仅作兜底。
         const liveWsUrl = version?.webSocketDebuggerUrl || null;
@@ -120,12 +130,8 @@ async function discoverChromePort() {
       const version = await getChromeVersion(port);
       if (version?.webSocketDebuggerUrl) {
         const product = version.Browser || null;
-        const browserName = product?.startsWith('Edg/')
-          ? 'Microsoft Edge'
-          : product?.startsWith('Chrome/')
-            ? 'Google Chrome'
-            : product || '未知浏览器';
-        console.log(`[OpenJob Browser Runtime] Found Chrome debug port: ${port}`);
+        const browserName = browserNameFor(product);
+        console.log(`[OpenJob Browser Runtime] Found browser debug port: ${port} (${browserName})`);
         return { port, wsUrl: version.webSocketDebuggerUrl, product, browserName };
       }
     }
@@ -146,7 +152,7 @@ async function connect() {
   if (!chromePort) {
     const discovered = await discoverChromePort();
     if (!discovered) {
-      throw new Error('Chrome debug port not found. Open Chrome remote debugging or start Chrome with --remote-debugging-port=9222.');
+      throw new Error('Browser debug port not found. Start Chrome or Edge with --remote-debugging-port=9222.');
     }
     chromePort = discovered.port;
     chromeWsPath = discovered.wsPath || null;
@@ -156,14 +162,14 @@ async function connect() {
   }
 
   const wsUrl = getWebSocketUrl(chromePort, chromeWsPath, chromeWsUrl);
-  if (!wsUrl) throw new Error('Chrome browser WebSocket URL not found. Check Chrome remote debugging permissions.');
+  if (!wsUrl) throw new Error('Browser WebSocket URL not found. Check the debug port of Chrome or Edge.');
   connectingPromise = new Promise((resolve, reject) => {
     ws = new WS(wsUrl);
 
     const onOpen = () => {
       cleanup();
       connectingPromise = null;
-      console.log(`[OpenJob Browser Runtime] Connected to Chrome port ${chromePort}`);
+      console.log(`[OpenJob Browser Runtime] Connected to browser port ${chromePort} (${chromeName || chromeProduct || 'unknown'})`);
       resolve();
     };
     const onError = (event) => {
@@ -180,7 +186,7 @@ async function connect() {
       reject(new Error(msg));
     };
     const onClose = () => {
-      console.log('[OpenJob Browser Runtime] Chrome connection closed');
+      console.log('[OpenJob Browser Runtime] Browser connection closed');
       ws = null;
       chromePort = null;
       chromeWsPath = null;
@@ -613,7 +619,7 @@ async function main() {
 
   server.listen(PORT, '127.0.0.1', () => {
     console.log(`[OpenJob Browser Runtime] Listening on http://127.0.0.1:${PORT}`);
-    connect().catch((error) => console.error('[OpenJob Browser Runtime] Initial Chrome connection failed:', error.message));
+    connect().catch((error) => console.error('[OpenJob Browser Runtime] Initial browser connection failed:', error.message));
   });
 }
 

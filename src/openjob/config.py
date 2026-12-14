@@ -34,6 +34,7 @@ CITY_CODES: dict[str, str] = {
 
 SUPPORTED_AI_PROVIDERS = {"anthropic", "openai_compatible"}
 SUPPORTED_AI_SERVICES = {"anthropic", "deepseek", "doubao", "custom"}
+SUPPORTED_BROWSER_ENGINES = {"auto", "chrome", "edge"}
 AI_SERVICE_PRESETS: dict[str, dict[str, str]] = {
     "anthropic": {
         "provider": "anthropic",
@@ -203,6 +204,7 @@ DEFAULTS: dict[str, Any] = {
     },
     "browser": {
         "runtime": "builtin",
+        "engine": "auto",
         "proxy_host": "127.0.0.1",
         "proxy_port": 3456,
         "chrome_ports": [9222, 9229, 9333],
@@ -225,8 +227,21 @@ def load_config(config_path: Path | None = None) -> dict[str, Any]:
             _infer_legacy_ai_service(user_cfg)
             _deep_merge(cfg, user_cfg)
     _normalize_config_sections(cfg)
+    _apply_browser_engine(cfg)
     _validate_ai_provider(cfg)
     return cfg
+
+
+def _apply_browser_engine(config: dict[str, Any]) -> None:
+    """Normalize and validate the configured browser engine."""
+    browser = config.get("browser")
+    if not isinstance(browser, dict):
+        return
+    value = browser.get("engine") or "auto"
+    engine = str(value).strip().lower()
+    if engine not in SUPPORTED_BROWSER_ENGINES:
+        raise ValueError("browser.engine 仅支持 auto、chrome 或 edge。")
+    browser["engine"] = engine
 
 
 def _normalize_config_sections(config: dict[str, Any]) -> dict[str, Any]:

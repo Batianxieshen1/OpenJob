@@ -12,15 +12,41 @@ from openjob.config import load_config
 class BrowserRuntimeConfigTests(unittest.TestCase):
     def test_browser_defaults_are_loaded(self):
         with tempfile.TemporaryDirectory() as tmp:
-            config = load_config(Path(tmp) / "missing.yaml")
+            with patch.dict(os.environ, {}, clear=True):
+                config = load_config(Path(tmp) / "missing.yaml")
 
         self.assertEqual(config["browser"]["runtime"], "builtin")
+        self.assertEqual(config["browser"]["engine"], "auto")
         self.assertEqual(config["browser"]["proxy_host"], "127.0.0.1")
         self.assertEqual(config["browser"]["proxy_port"], 3456)
         self.assertEqual(config["browser"]["chrome_ports"], [9222, 9229, 9333])
         self.assertTrue(config["browser"]["auto_start_proxy"])
         self.assertTrue(config["browser"]["enable_port_guard"])
         self.assertTrue(config["browser"]["site_patterns"])
+
+    def test_browser_engine_reads_config_and_normalizes_case(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            config_path = Path(tmp) / "config.yaml"
+            config_path.write_text(
+                yaml.dump({"browser": {"engine": "Edge"}}, sort_keys=False),
+                encoding="utf-8",
+            )
+
+            with patch.dict(os.environ, {}, clear=True):
+                config = load_config(config_path)
+
+        self.assertEqual(config["browser"]["engine"], "edge")
+
+    def test_browser_engine_rejects_unknown_values(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            config_path = Path(tmp) / "config.yaml"
+            config_path.write_text(
+                yaml.dump({"browser": {"engine": "firefox"}}, sort_keys=False),
+                encoding="utf-8",
+            )
+
+            with self.assertRaises(ValueError):
+                load_config(config_path)
 
     def test_browser_config_overrides_merge_with_defaults(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -238,6 +264,16 @@ class BrowserRuntimeSourceTests(unittest.TestCase):
 
         self.assertIn("/json/version", source)
         self.assertIn("webSocketDebuggerUrl", source)
+
+    def test_cdp_proxy_discovers_chrome_and_edge_devtools_active_port(self):
+        script = Path(__file__).parents[1] / "src" / "openjob" / "browser" / "runtime" / "cdp-proxy.mjs"
+        source = script.read_text(encoding="utf-8")
+
+        self.assertIn("Google/Chrome/User Data/DevToolsActivePort", source)
+        self.assertIn("Microsoft/Edge/User Data/DevToolsActivePort", source)
+        self.assertIn("Microsoft Edge/DevToolsActivePort", source)
+        self.assertIn("microsoft-edge/DevToolsActivePort", source)
+        self.assertIn("Edg/", source)
 
     def test_cdp_proxy_only_reuses_openjob_runtime_on_occupied_port(self):
         script = Path(__file__).parents[1] / "src" / "openjob" / "browser" / "runtime" / "cdp-proxy.mjs"

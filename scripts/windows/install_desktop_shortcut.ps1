@@ -1,6 +1,8 @@
 [CmdletBinding()]
 param(
-	[string]$ShortcutName = "OpenJob"
+	[string]$ShortcutName = "OpenJob",
+	[ValidateSet("Auto", "Chrome", "Edge")]
+	[string]$Browser = "Auto"
 )
 
 $ErrorActionPreference = "Stop"
@@ -14,9 +16,9 @@ $IconPath = Join-Path $RepoRoot "assets\openjob.ico"
 $Shell = New-Object -ComObject WScript.Shell
 $Shortcut = $Shell.CreateShortcut($ShortcutPath)
 $Shortcut.TargetPath = $PowerShell
-$Shortcut.Arguments = "-NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File `"$Launcher`""
+$Shortcut.Arguments = "-NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File `"$Launcher`" -Browser $Browser"
 $Shortcut.WorkingDirectory = $RepoRoot
-$Shortcut.Description = "Start the OpenJob Chrome profile and local workbench"
+$Shortcut.Description = "Start the OpenJob browser profile ($Browser) and local workbench"
 if (Test-Path -LiteralPath $IconPath) {
 	$Shortcut.IconLocation = "$IconPath,0"
 }

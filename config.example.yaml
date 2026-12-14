@@ -155,6 +155,8 @@ safety:
 
 browser:
   runtime: "builtin"
+  # auto: 自动接受 Chrome 或 Edge；chrome / edge: 只接受指定浏览器
+  engine: "auto"
   proxy_host: "127.0.0.1"
   proxy_port: 3456
   chrome_ports: [9222, 9229, 9333]

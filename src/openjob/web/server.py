@@ -102,7 +102,12 @@ from openjob.scoring_run_store import (
 	update_scoring_run,
 )
 from openjob.scoring_selection import preview_scoring, select_scoring_jobs, validate_options
-from openjob.web.preflight import check_ai_connection, collect_preflight_checks, error_messages
+from openjob.web.preflight import (
+	browser_connection_state,
+	check_ai_connection,
+	collect_preflight_checks,
+	error_messages,
+)
 from openjob.web.scheduled_collection import ScheduledCollectionScheduler, normalize_schedule_config
 from openjob.web.resume_upload import ResumeUploadError, prepare_resume_content
 from openjob.web.city_lookup import CityLookupError, lookup_city
@@ -1058,7 +1063,7 @@ def _scheduled_collection_preflight(mode: str, config: dict, options: dict) -> l
 	try:
 		return error_messages(collect_preflight_checks(mode, config, options))
 	except Exception:
-		return ["启动检查失败，请检查 Chrome、平台页面和 AI 配置"]
+		return ["启动检查失败，请检查浏览器（Chrome / Edge）、平台页面和 AI 配置"]
 
 
 def _scheduled_collection_notify(title: str, message: str, _task: dict) -> bool:
@@ -1778,6 +1783,14 @@ def api_ai_diagnostics():
 		return _json_response({"ok": not messages, "messages": messages, "checks": checks})
 	except Exception as e:
 		return _json_response({"ok": False, "messages": [str(e)]}, 500)
+
+
+@app.route("/api/diagnostics/browser")
+def api_browser_diagnostics():
+	try:
+		return _json_response(browser_connection_state(load_config(CONFIG_PATH)))
+	except Exception as e:
+		return _json_response({"ok": False, "error": str(e)}, 500)
 
 
 def _scoring_options_from_body(body: dict) -> dict:

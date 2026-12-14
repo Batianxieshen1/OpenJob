@@ -82,7 +82,7 @@ def run_browser_diagnostics(config: dict[str, Any] | None = None) -> dict[str, A
         else:
             errors.append("OpenJob Browser Runtime is not ready.")
     if runtime_ready and targets is None:
-        errors.append("Chrome is not connected to Browser Runtime.")
+        errors.append("Browser is not connected to Browser Runtime.")
 
     return {
         "node": node,
@@ -126,7 +126,7 @@ def _browser_identity(health: dict[str, Any] | None) -> tuple[str | None, str | 
 
 
 def print_browser_diagnostics(config: dict[str, Any] | None = None, console: Console | None = None) -> bool:
-    """Print actionable runtime diagnostics. Returns True when runtime and Chrome are ready."""
+    """Print actionable runtime diagnostics. Returns True when runtime and browser are ready."""
     out = console or Console()
     out.print("[bold]正在检测 Browser Runtime...[/bold]")
     result = run_browser_diagnostics(config)
@@ -146,17 +146,21 @@ def print_browser_diagnostics(config: dict[str, Any] | None = None, console: Con
             out.print("  端口已被非 OpenJob 服务占用，请停止旧的 CDP Proxy 或在 config.yaml 中修改 browser.proxy_port。")
 
     if result["chrome"]:
-        out.print("[green]✓[/green] 已连接 Chrome")
+        browser_text = result.get("browser_name") or "浏览器"
+        product = result.get("browser_product")
+        suffix = f"（{product}）" if product else ""
+        out.print(f"[green]✓[/green] 已连接 {browser_text}{suffix}")
     elif any("non-OpenJob" in error for error in result["errors"]):
-        out.print("[yellow]![/yellow] 暂未检测 Chrome：Browser Runtime 端口被占用，无法启动内置 Runtime。")
+        out.print("[yellow]![/yellow] 暂未检测浏览器：Browser Runtime 端口被占用，无法启动内置 Runtime。")
     else:
-        out.print("[red]✗[/red] 未发现 Chrome 调试端口。")
-        out.print("  请打开 Chrome，访问 chrome://inspect/#remote-debugging，勾选 Allow remote debugging。")
-        out.print("  或使用: chrome.exe --remote-debugging-port=9222")
+        out.print("[red]✗[/red] 未发现浏览器调试端口。")
+        out.print("  请打开 Chrome 或 Edge 的专用窗口并开启远程调试端口 9222。")
+        out.print("  Windows 推荐: scripts/windows/start_openjob.ps1 -Browser Auto|Chrome|Edge")
+        out.print("  手动启动: chrome.exe 或 msedge.exe --remote-debugging-port=9222")
 
     if result["boss_tab"]:
         out.print(f"[green]✓[/green] 发现 BOSS直聘 页面: {result['boss_tab'].get('title', '')}")
     else:
-        out.print("[yellow]![/yellow] 未发现 BOSS直聘 页面，请在 Chrome 中打开 www.zhipin.com 并登录")
+        out.print("[yellow]![/yellow] 未发现 BOSS直聘 页面，请在已连接的浏览器中打开 www.zhipin.com 并登录")
 
     return bool(result["runtime"] and result["chrome"])

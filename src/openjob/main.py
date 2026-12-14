@@ -90,7 +90,7 @@ def cli(ctx: click.Context, config_path: str | None) -> None:
 @cli.command()
 @click.pass_context
 def connect(ctx: click.Context) -> None:
-    """检测 OpenJob Browser Runtime 与 Chrome 连接"""
+    """检测 OpenJob Browser Runtime 与浏览器（Chrome / Edge）连接"""
     from openjob.browser import configure
     from openjob.browser.diagnostics import print_browser_diagnostics
 
@@ -211,7 +211,7 @@ def status(ctx: click.Context, full: bool) -> None:
 @click.option("--include-logs", is_flag=True, help="诊断包包含脱敏后的运行日志尾部（默认不含）")
 @click.pass_context
 def doctor(ctx: click.Context, package_path: str | None, include_logs: bool) -> None:
-    """运行环境自诊断：Chrome/AI/配置/数据库/磁盘/备份/风控/定时任务"""
+    """运行环境自诊断：浏览器/AI/配置/数据库/磁盘/备份/风控/定时任务"""
     from openjob.diagnostics import build_diagnostic_package, render_doctor, run_doctor
 
     base_dir = ctx.obj["base_dir"]

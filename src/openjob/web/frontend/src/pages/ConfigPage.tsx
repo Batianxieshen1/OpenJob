@@ -9,7 +9,7 @@ import { CityMultiSelect, type CityOption } from '@/components/config/CityMultiS
 import { BaseResumes } from '@/components/config/BaseResumes'
 import { ResumeMaterials } from '@/components/config/ResumeMaterials'
 import { Card, CardHeader, CardTitle, CardContent } from '@/components/ui/card'
-import { Save, RotateCcw, Upload, Trash2, ChevronDown, ChevronRight } from 'lucide-react'
+import { Save, RotateCcw, Upload, Trash2, ChevronDown, ChevronRight, RefreshCw } from 'lucide-react'
 import { useState, useEffect } from 'react'
 import { BrandLogo } from '@/components/brand/Brand'
 
@@ -68,6 +68,29 @@ export default function ConfigPage() {
   const [job51CityOptions, setJob51CityOptions] = useState<CityOption[]>([])
   const [cityRefreshing, setCityRefreshing] = useState(false)
   const [cityMessage, setCityMessage] = useState('')
+  const [browserStatus, setBrowserStatus] = useState<{ connected?: boolean; accepted?: boolean; engine?: string; browser_name?: string; browser_product?: string } | null>(null)
+  const [browserChecking, setBrowserChecking] = useState(false)
+  const [browserMessage, setBrowserMessage] = useState('')
+
+  const refreshBrowserStatus = async () => {
+    setBrowserChecking(true)
+    setBrowserMessage('')
+    try {
+      const res = await fetch('/api/diagnostics/browser', { cache: 'no-store' })
+      const data = await res.json()
+      if (!res.ok) throw new Error(data.error || '浏览器状态检测失败')
+      setBrowserStatus(data)
+    } catch (err) {
+      setBrowserStatus(null)
+      setBrowserMessage(err instanceof Error ? err.message : '浏览器状态检测失败')
+    } finally {
+      setBrowserChecking(false)
+    }
+  }
+
+  useEffect(() => {
+    void refreshBrowserStatus()
+  }, [])
 
   useEffect(() => {
     fetch('/api/resume').then(r => r.json()).then(setResumeInfo).catch(() => {})
@@ -491,7 +514,7 @@ export default function ConfigPage() {
         <SectionCard title="定时采集" sectionKey="collection_schedule" expanded={expandedSections} toggle={toggleSection}>
           <div className="space-y-4">
             <div className="rounded-xl border border-primary/20 bg-accent-soft px-3 py-2.5 text-xs leading-5 text-primary">
-              本功能只采集 + AI 评分，且仅在 OpenJob 工作台正在运行时按时执行。不会自动发送招呼语、简历、跟进或 HR 回复；错过时段、Chrome 未连接或风控锁生效时只记录跳过，不补跑。
+              本功能只采集 + AI 评分，且仅在 OpenJob 工作台正在运行时按时执行。不会自动发送招呼语、简历、跟进或 HR 回复；错过时段、浏览器未连接或风控锁生效时只记录跳过，不补跑。
             </div>
             <div className="flex items-center justify-between rounded-xl border border-card-border bg-surface-hover px-3 py-2.5">
               <div>
@@ -545,6 +568,56 @@ export default function ConfigPage() {
                 })}
               </div>
               <p className="mt-2 text-xs leading-5 text-muted">平台仍需在“搜索设置”中填写关键词与城市；智联和前程无忧只采集、评分和生成文字，不会自动发送或监听。</p>
+            </div>
+          </div>
+        </SectionCard>
+
+        <SectionCard title="浏览器" sectionKey="browser" expanded={expandedSections} toggle={toggleSection}>
+          <div className="space-y-4">
+            <div className="rounded-xl border border-primary/20 bg-accent-soft px-3 py-2.5 text-xs leading-5 text-primary">
+              OpenJob 通过 Chrome DevTools Protocol 连接你已登录的专用浏览器。Chrome 和 Edge 任选其一；切换后请用对应浏览器重新打开工作台并登录招聘平台。
+            </div>
+            <Field label="允许连接的浏览器">
+              <Select
+                value={config.browser?.engine || 'auto'}
+                onChange={event => updateConfig('browser.engine', event.target.value)}
+              >
+                <option value="auto">自动（Chrome 或 Edge，推荐）</option>
+                <option value="chrome">仅 Google Chrome</option>
+                <option value="edge">仅 Microsoft Edge</option>
+              </Select>
+              <p className="mt-1 text-xs text-muted">保存后立即生效；下次启动时用所选浏览器打开专用 Profile。</p>
+            </Field>
+            <div className="rounded-xl border border-card-border bg-surface-hover px-3 py-3 text-xs leading-5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="font-semibold text-foreground">当前连接</div>
+                <Button variant="secondary" size="sm" onClick={() => void refreshBrowserStatus()} disabled={browserChecking}>
+                  <RefreshCw className={`mr-1.5 h-3.5 w-3.5 ${browserChecking ? 'animate-spin' : ''}`} />
+                  {browserChecking ? '检测中' : '重新检测'}
+                </Button>
+              </div>
+              <div className="mt-2">
+                {browserStatus?.connected ? (
+                  <div className={browserStatus.accepted ? 'text-success' : 'text-warning'}>
+                    {browserStatus.accepted ? '已连接' : '已连接但不匹配设置'}：
+                    {browserStatus.browser_name || browserStatus.browser_product || '未知浏览器'}
+                    {browserStatus.browser_product ? `（${browserStatus.browser_product}）` : ''}
+                  </div>
+                ) : (
+                  <div className="text-muted">尚未检测到浏览器调试端口。</div>
+                )}
+                {browserStatus?.connected && !browserStatus?.accepted && (
+                  <p className="mt-1 text-warning">
+                    当前设置只允许 {browserStatus.engine === 'edge' ? 'Microsoft Edge' : 'Google Chrome'}；请切换设置，或改用对应浏览器启动。
+                  </p>
+                )}
+                {!browserStatus?.connected && (
+                  <p className="mt-1 text-muted">
+                    Windows 可运行：scripts\windows\start_openjob.ps1 -Browser Auto|Chrome|Edge
+                  </p>
+                )}
+                {browserMessage && <p className="mt-1 text-danger">{browserMessage}</p>}
+              </div>
             </div>
           </div>
         </SectionCard>

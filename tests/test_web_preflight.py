@@ -3,7 +3,12 @@ from unittest.mock import Mock, patch
 
 import httpx
 
-from openjob.web.preflight import check_ai_connection, check_browser_connection, collect_preflight_checks
+from openjob.web.preflight import (
+	browser_connection_state,
+	check_ai_connection,
+	check_browser_connection,
+	collect_preflight_checks,
+)
 
 
 class AiPreflightTests(unittest.TestCase):
@@ -146,7 +151,23 @@ class BrowserPreflightTests(unittest.TestCase):
 			"node": {"available": True, "version": "v22"},
 			"runtime": True,
 			"chrome": False,
-			"errors": ["Chrome is not connected to Browser Runtime."],
+			"errors": ["Browser is not connected to Browser Runtime."],
+			"runtime_url": "http://127.0.0.1:3456",
+		}
+
+		checks = check_browser_connection({"browser": {"engine": "chrome"}})
+
+		chrome_check = next(check for check in checks if check["id"] == "chrome_connection")
+		self.assertEqual(chrome_check["status"], "error")
+		self.assertIn("chrome://inspect/#remote-debugging", chrome_check["detail"])
+
+	@patch("openjob.web.preflight.run_browser_diagnostics")
+	def test_missing_browser_in_auto_mode_mentions_chrome_and_edge(self, diagnostics):
+		diagnostics.return_value = {
+			"node": {"available": True, "version": "v22"},
+			"runtime": True,
+			"chrome": False,
+			"errors": ["Browser is not connected to Browser Runtime."],
 			"runtime_url": "http://127.0.0.1:3456",
 		}
 
@@ -154,10 +175,11 @@ class BrowserPreflightTests(unittest.TestCase):
 
 		chrome_check = next(check for check in checks if check["id"] == "chrome_connection")
 		self.assertEqual(chrome_check["status"], "error")
-		self.assertIn("chrome://inspect/#remote-debugging", chrome_check["detail"])
+		self.assertIn("Chrome / Edge", chrome_check["message"])
+		self.assertIn("9222", chrome_check["detail"])
 
 	@patch("openjob.web.preflight.run_browser_diagnostics")
-	def test_non_google_browser_is_reported(self, diagnostics):
+	def test_edge_is_accepted_in_auto_mode(self, diagnostics):
 		diagnostics.return_value = {
 			"node": {"available": True, "version": "v22"},
 			"runtime": True,
@@ -170,9 +192,48 @@ class BrowserPreflightTests(unittest.TestCase):
 
 		checks = check_browser_connection({})
 
+		self.assertFalse(any(check.get("status") == "error" for check in checks), checks)
+		connection_check = next(check for check in checks if check["id"] == "chrome_connection")
+		self.assertEqual(connection_check["status"], "pass")
+		self.assertIn("Microsoft Edge", connection_check["message"])
+
+	@patch("openjob.web.preflight.run_browser_diagnostics")
+	def test_edge_engine_rejects_google_chrome(self, diagnostics):
+		diagnostics.return_value = {
+			"node": {"available": True, "version": "v22"},
+			"runtime": True,
+			"chrome": True,
+			"browser_name": "Google Chrome",
+			"browser_product": "Chrome/138.0",
+			"boss_tab": None,
+			"errors": [],
+			"runtime_url": "http://127.0.0.1:3456",
+		}
+
+		checks = check_browser_connection({"browser": {"engine": "edge"}})
+
 		product_check = next(check for check in checks if check["id"] == "chrome_product")
 		self.assertEqual(product_check["status"], "error")
-		self.assertIn("不是 Google Chrome", product_check["message"])
+		self.assertIn("browser.engine=edge", product_check["message"])
+
+	@patch("openjob.web.preflight.run_browser_diagnostics")
+	def test_chrome_engine_rejects_edge(self, diagnostics):
+		diagnostics.return_value = {
+			"node": {"available": True, "version": "v22"},
+			"runtime": True,
+			"chrome": True,
+			"browser_name": "Microsoft Edge",
+			"browser_product": "Edg/138.0",
+			"boss_tab": None,
+			"errors": [],
+			"runtime_url": "http://127.0.0.1:3456",
+		}
+
+		checks = check_browser_connection({"browser": {"engine": "chrome"}})
+
+		product_check = next(check for check in checks if check["id"] == "chrome_product")
+		self.assertEqual(product_check["status"], "error")
+		self.assertIn("browser.engine=chrome", product_check["message"])
 
 	@patch("openjob.web.preflight.run_browser_diagnostics")
 	def test_chromium_name_is_rejected_even_when_product_looks_like_chrome(self, diagnostics):
@@ -192,6 +253,55 @@ class BrowserPreflightTests(unittest.TestCase):
 		product_check = next(check for check in checks if check["id"] == "chrome_product")
 		self.assertEqual(product_check["status"], "error")
 		self.assertIn("Chromium", product_check["message"])
+
+	@patch("openjob.web.preflight.run_browser_diagnostics")
+	def test_browser_state_accepts_edge_in_auto_mode(self, diagnostics):
+		diagnostics.return_value = {
+			"runtime": True,
+			"chrome": True,
+			"browser_name": "Microsoft Edge",
+			"browser_product": "Edg/138.0",
+			"errors": [],
+		}
+
+		state = browser_connection_state({"browser": {"engine": "auto"}})
+
+		self.assertTrue(state["ok"])
+		self.assertTrue(state["accepted"])
+		self.assertEqual(state["browser_name"], "Microsoft Edge")
+		self.assertEqual(state["browser_product"], "Edg/138.0")
+
+	@patch("openjob.web.preflight.run_browser_diagnostics")
+	def test_browser_state_reports_engine_mismatch(self, diagnostics):
+		diagnostics.return_value = {
+			"runtime": True,
+			"chrome": True,
+			"browser_name": "Microsoft Edge",
+			"browser_product": "Edg/138.0",
+			"errors": [],
+		}
+
+		state = browser_connection_state({"browser": {"engine": "chrome"}})
+
+		self.assertFalse(state["ok"])
+		self.assertTrue(state["connected"])
+		self.assertFalse(state["accepted"])
+		self.assertEqual(state["engine"], "chrome")
+
+	@patch("openjob.web.preflight.run_browser_diagnostics")
+	def test_browser_state_reports_disconnected_browser(self, diagnostics):
+		diagnostics.return_value = {
+			"runtime": True,
+			"chrome": False,
+			"errors": ["Browser is not connected to Browser Runtime."],
+		}
+
+		state = browser_connection_state({})
+
+		self.assertFalse(state["ok"])
+		self.assertFalse(state["connected"])
+		self.assertEqual(state["engine"], "auto")
+		self.assertIn("not connected", state["error"])
 
 	@patch("openjob.web.preflight.run_browser_diagnostics")
 	def test_selected_zhilian_requires_real_search_page_state(self, diagnostics):

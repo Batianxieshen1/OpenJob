@@ -9,7 +9,7 @@
 OpenJob 将这些准备动作放进一个本地工作台：
 
 ```text
-专用 Chrome 中的招聘平台
+专用浏览器（Chrome / Edge）中的招聘平台
         ↓
 采集、去重、筛选、AI 评分
         ↓
@@ -50,7 +50,7 @@ OpenJob 将这些准备动作放进一个本地工作台：
 | --- | --- |
 | 操作系统 | 推荐 Windows；macOS / Linux 可用于本地开发，浏览器自动化需自行验证 |
 | Python | 3.10 或更高版本 |
-| 浏览器 | Google Chrome；建议使用 OpenJob 专用 Profile |
+| 浏览器 | Google Chrome 或 Microsoft Edge（`browser.engine` 默认 `auto`）；建议使用 OpenJob 专用 Profile |
 | AI 服务 | 至少配置一个兼容服务的 API Key（默认 DeepSeek） |
 | 网络 | 能正常访问所选招聘平台与 AI 服务 |
 
@@ -72,24 +72,38 @@ http://127.0.0.1:8686
 
 `config.yaml` 是个人本地配置，含 API Key 时绝不能提交到 Git。项目已将它排除在版本控制之外。
 
-Windows 用户希望以一次点击启动专用 Chrome 与工作台时，可以按 [Windows 一键启动器说明](windows-launcher.md) 创建桌面快捷方式。
+Windows 用户希望以一次点击启动专用浏览器与工作台时，可以按 [Windows 一键启动器说明](windows-launcher.md) 创建桌面快捷方式。
 
-## 3. 连接专用 Chrome
+## 3. 连接专用浏览器（Chrome / Edge）
 
-OpenJob 需要连接一个开启远程调试端口的 Chrome，才能读取招聘平台中你已登录的会话。建议不要用日常浏览器 Profile，以避免工作任务与个人浏览相互干扰。
+OpenJob 需要连接一个开启远程调试端口的 Chromium 系浏览器，才能读取招聘平台中你已登录的会话。**Chrome 和 Edge 任选其一**（`browser.engine` 默认为 `auto`，两者都接受）；建议不要用日常浏览器 Profile，以避免工作任务与个人浏览相互干扰。
 
-1. 关闭所有 Chrome 窗口；
-2. 启动专用 Chrome，并启用调试端口，例如：
+1. 关闭所有 Chrome / Edge 窗口；
+2. 启动专用浏览器，并启用调试端口。Chrome：
 
    ```bash
-   chrome --remote-debugging-port=9222
+   chrome --remote-debugging-port=9222 --user-data-dir="%LOCALAPPDATA%\OpenJobChrome"
    ```
 
-3. 在该 Chrome 中自行登录目标招聘平台；
+   Edge：
+
+   ```bash
+   msedge --remote-debugging-port=9222 --user-data-dir="%LOCALAPPDATA%\OpenJobEdge"
+   ```
+
+3. 在该浏览器中自行登录目标招聘平台；
 4. 打开工作台，在配置或任务区域确认浏览器连接正常；
 5. 第一次只以 **1 个关键词、1 个城市、1 页** 跑“采集 + 自动评分”验证。
 
-如果 Windows 找不到 `chrome` 命令，请使用上面的桌面启动器，或从 Chrome 安装目录运行 `chrome.exe`。不要把调试端口暴露给局域网或公网。
+Windows 用户推荐直接使用桌面启动器；也可以手动指定浏览器：
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\scripts\windows\start_openjob.ps1 -Browser Auto   # 默认：有 Chrome 用 Chrome，否则用 Edge
+powershell -ExecutionPolicy Bypass -File .\scripts\windows\start_openjob.ps1 -Browser Edge   # 只用 Edge
+powershell -ExecutionPolicy Bypass -File .\scripts\windows\start_openjob.ps1 -Browser Chrome # 只用 Chrome
+```
+
+如果希望手动启动的浏览器也能通过体检，请让 `config.yaml` 中的 `browser.engine` 与浏览器一致（`auto` 表示两者都接受）。也可以直接打开工作台 **配置 → 浏览器**，在下拉框中切换 `自动 / 仅 Chrome / 仅 Edge`，并实时查看当前连接的是哪一种浏览器；保存后立即生效。不要把调试端口暴露给局域网或公网。
 
 ## 4. 一条安全、可重复的日常工作流
 
@@ -202,10 +216,10 @@ OpenJob 需要连接一个开启远程调试端口的 Chrome，才能读取招�
 
 执行规则：
 
-- 只有 OpenJob 工作台和专用 Chrome 都在运行时，调度器才会工作；
+- 只有 OpenJob 工作台和专用浏览器（Chrome / Edge）都在运行时，调度器才会工作；
 - 到点只执行 **采集 + 自动 AI 评分**，完成即停止；
 - 不会自动投递、发招呼语、发简历、跟进或回复；
-- 任务错过时间、Chrome 未连接、风控锁生效、已有任务运行或超过额度时，本轮会被记录为跳过，不会补跑；
+- 任务错过时间、浏览器未连接、风控锁生效、已有任务运行或超过额度时，本轮会被记录为跳过，不会补跑；
 - 同一个时点每天最多执行一次，重启工作台也不会重复执行已经完成的时点。
 
 首页的“计划任务”卡会显示下一次执行时间、今日执行次数、最近一次状态、新增岗位数、高分岗位数和跳过原因。
@@ -251,7 +265,7 @@ OpenJob 需要连接一个开启远程调试端口的 Chrome，才能读取招�
 ## 8. 数据、安全与边界
 
 - Web 工作台默认只监听 `127.0.0.1`；当前不提供安全的局域网或公网访问能力；
-- 招聘平台登录态保存在你的专用 Chrome Profile 中；不要共享该 Profile 或调试端口；
+- 招聘平台登录态保存在你的专用浏览器 Profile 中（Chrome 与 Edge 各用各的 Profile）；不要共享该 Profile 或调试端口；
 - `data/`、`config.yaml`、简历文件与本地数据库不应提交到 Git；
 - API Key 优先通过本地配置或环境变量提供，界面只应展示脱敏值；
 - 自动化访问招聘平台可能触发限制甚至影响账号，请遵守平台规则、降低频率、及时查看任务状态；
@@ -261,7 +275,7 @@ OpenJob 需要连接一个开启远程调试端口的 Chrome，才能读取招�
 
 ### 自诊断与备份恢复
 
-- `openjob doctor`：八项体检（Chrome 连接、AI 配置、配置完整性、数据库完整性、磁盘空间、
+- `openjob doctor`：八项体检（浏览器连接、AI 配置、配置完整性、数据库完整性、磁盘空间、
   备份新鲜度、风控锁、定时采集），每项给出 ✅/⚠️/❌ 与一行修复建议；
 - `openjob doctor --package 诊断包.zip`：导出脱敏诊断包用于求助或存档——默认不含
   API Key、简历、联系方式与数据库内容；加 `--include-logs` 才会附带电话/邮箱已自动脱敏的日志尾部；
@@ -279,13 +293,13 @@ OpenJob 需要连接一个开启远程调试端口的 Chrome，才能读取招�
 openjob web --port 8687
 ```
 
-### 采集任务显示 Chrome 未连接
+### 采集任务显示浏览器未连接
 
-确认专用 Chrome 仍在运行、已使用调试端口启动，并已登录目标招聘平台。不要把普通 Chrome 与专用 Chrome 混为同一个 Profile。
+确认专用 Chrome 或 Edge 仍在运行、已使用调试端口启动，并已登录目标招聘平台。不要把普通浏览器窗口与专用 Profile 混用；如果 `browser.engine` 指定了浏览器类型，要确保连接的是同一种浏览器。
 
 ### 定时任务没有执行
 
-依次检查：是否开启定时采集、是否至少配置了一个 `HH:MM` 时间、工作台是否正在运行、专用 Chrome 是否可连接、当天是否暂停、当前是否已有任务在执行。首页计划任务卡会给出最近一次跳过原因。
+依次检查：是否开启定时采集、是否至少配置了一个 `HH:MM` 时间、工作台是否正在运行、专用浏览器是否可连接、当天是否暂停、当前是否已有任务在执行。首页计划任务卡会给出最近一次跳过原因。
 
 ### AI 评分或简历生成失败
 
