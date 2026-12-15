@@ -39,7 +39,7 @@ export function UsageDonutCard() {
   const todayTokens = (today?.prompt_tokens || 0) + (today?.completion_tokens || 0)
 
   return (
-    <section className="flex min-h-[196px] items-center gap-5 rounded-module border border-card-border bg-card p-5 shadow-card">
+    <section className="flex h-full min-h-[196px] items-center gap-5 rounded-module border border-card-border bg-card p-5 shadow-card">
       <div className="relative shrink-0" role="img" aria-label={`今日 AI 调用 ${today?.calls || 0} 次，占近 7 日峰值 ${pct}%`}>
         <svg width="128" height="128" viewBox="0 0 128 128">
           <circle cx="64" cy="64" r={RADIUS} fill="none" stroke="rgb(var(--surface-hover))" strokeWidth="10" />

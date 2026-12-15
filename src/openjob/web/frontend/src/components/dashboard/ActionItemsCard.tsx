@@ -25,7 +25,7 @@ export function ActionItemsCard({ pendingCount, needsResumeCount, sendErrorsCoun
   const attention = needsResumeCount + sendErrorsCount + pendingRepliesCount
 
   return (
-    <section className="flex min-h-[196px] flex-col rounded-module border border-card-border bg-card p-5 shadow-card">
+    <section className="flex h-full min-h-[196px] flex-col rounded-module border border-card-border bg-card p-5 shadow-card">
       <div className="flex items-center justify-between">
         <h3 className="text-[15px] font-semibold">需要你处理</h3>
         {attention > 0 && (

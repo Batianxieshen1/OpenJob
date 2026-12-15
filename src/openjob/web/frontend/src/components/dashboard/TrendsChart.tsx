@@ -89,7 +89,7 @@ export function TrendsChart() {
   }
 
   return (
-    <section className="flex min-h-[196px] flex-col rounded-module border border-card-border bg-card p-5 shadow-card">
+    <section className="flex h-full min-h-[196px] flex-col rounded-module border border-card-border bg-card p-5 shadow-card">
       <div className="flex items-center justify-between">
         <h3 className="text-[15px] font-semibold">近 7 日趋势</h3>
         <div className="flex items-center gap-3 text-[11px] text-muted">
@@ -98,7 +98,7 @@ export function TrendsChart() {
           <span className="flex items-center gap-1"><span className="h-0.5 w-3 rounded-full bg-ink" />投递</span>
         </div>
       </div>
-      <div className="mt-2 h-[128px] w-full">
+      <div className="mt-2 min-h-[128px] w-full flex-1">
         <ResponsiveContainer width="100%" height="100%">
           <LineChart data={data} margin={{ top: 8, right: 18, bottom: 0, left: -22 }}>
             <CartesianGrid vertical={false} stroke="rgb(var(--border-c))" strokeDasharray="3 6" />

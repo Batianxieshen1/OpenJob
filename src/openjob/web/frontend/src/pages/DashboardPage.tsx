@@ -546,6 +546,33 @@ export default function DashboardPage() {
         </div>
         <div className="xl:col-span-7">
           <PipelineProgress funnelToday={workbench.funnel_today} pendingCount={workbench.pending_confirmation.length} />
+          {/* 队列健康原本压在「需要你处理」下面，把第 3 行撑到 367px、让趋势/用量各空 165px；
+              它本来就是一条统计条，挪到流程卡下面正好补上右列那 87px 的空 */}
+          {workbench.delivery_aging && (
+            <button
+              onClick={() => navigate('/confirm')}
+              className="mt-4 w-full rounded-module border border-card-border bg-card px-4 py-3 text-left transition-soft hover:border-primary/30"
+            >
+              <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-1">
+                <div className="flex items-baseline gap-2">
+                  <span className="text-xs font-semibold text-muted">队列健康（B9）</span>
+                  <AnimatedNumber
+                    value={workbench.delivery_aging.approved_total}
+                    className={`t-metric ${workbench.delivery_aging.approved_overdue_7d > 0 ? 'text-warning' : 'text-foreground'}`}
+                  />
+                  <span className="text-xs text-muted">个已确认待发送</span>
+                </div>
+                <div className="text-xs text-muted">
+                  超 7 天 <span className={`tabular-nums ${workbench.delivery_aging.approved_overdue_7d > 0 ? 'font-semibold text-warning' : ''}`}>{workbench.delivery_aging.approved_overdue_7d}</span>
+                  · 超期退出 {workbench.delivery_aging.stale_total}
+                  · 待回复 {workbench.delivery_aging.pending_replies}
+                </div>
+              </div>
+              {workbench.delivery_aging.approved_overdue_7d > 0 && (
+                <p className="mt-1 text-xs text-warning">投递确认页可一键过期退出积压岗位。</p>
+              )}
+            </button>
+          )}
         </div>
       </div>
 
@@ -558,30 +585,6 @@ export default function DashboardPage() {
             sendErrorsCount={workbench.send_errors.length}
             pendingRepliesCount={pendingReplies.length}
           />
-          {workbench.delivery_aging && (
-            <button
-              type="button"
-              onClick={() => navigate('/confirm')}
-              className="mt-4 w-full rounded-module border border-card-border bg-card p-4 text-left transition-soft hover:border-primary/30"
-            >
-              <div className="text-xs font-semibold text-muted">队列健康（B9）</div>
-              <div className="mt-2 flex items-baseline gap-1.5">
-                <AnimatedNumber
-                  value={workbench.delivery_aging.approved_total}
-                  className={`t-metric ${workbench.delivery_aging.approved_overdue_7d > 0 ? 'text-warning' : 'text-foreground'}`}
-                />
-                <span className="text-xs text-muted">个已确认待发送</span>
-              </div>
-              <p className="mt-1 text-xs text-muted">
-                超 7 天 <span className={`tabular-nums ${workbench.delivery_aging.approved_overdue_7d > 0 ? 'font-semibold text-warning' : ''}`}>{workbench.delivery_aging.approved_overdue_7d}</span>
-                · 超期退出 {workbench.delivery_aging.stale_total}
-                · 待回复 {workbench.delivery_aging.pending_replies}
-              </p>
-              {workbench.delivery_aging.approved_overdue_7d > 0 && (
-                <p className="mt-1 text-xs text-warning">投递确认页可一键过期退出积压岗位。</p>
-              )}
-            </button>
-          )}
         </div>
         <div className="reveal md:col-span-2 xl:col-span-4">
           <Suspense fallback={<CardSkeleton />}>
