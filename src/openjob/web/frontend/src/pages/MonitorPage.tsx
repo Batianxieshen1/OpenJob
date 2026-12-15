@@ -5,7 +5,6 @@ import { useDashboard, type HistoryItem } from '@/hooks/useDashboard'
 import { Button } from '@/components/ui/button'
 import { EmptyState } from '@/components/ui/EmptyState'
 import { LoadingState } from '@/components/ui/Loading'
-import { BrandLogo } from '@/components/brand/Brand'
 import { MessageCircle, Radar } from 'lucide-react'
 import { RunsPanel } from '@/components/monitor/RunsPanel'
 import { DeliveryLogPanel } from '@/components/monitor/DeliveryLogPanel'
@@ -250,7 +249,6 @@ function MonitorExecutionView({ history, refresh }: { history: HistoryItem[]; re
             steps={['确认投递后开启监测', 'HR 回复自动入库', '在这里逐条处理']}
             action={
               <div className="flex flex-wrap items-center justify-center gap-2">
-                <BrandLogo maxWidth={110} className="mr-2 hidden opacity-90 sm:block" />
                 <Button
                   variant="secondary"
                   size="sm"

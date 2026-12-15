@@ -3,7 +3,9 @@ import { cva, type VariantProps } from 'class-variance-authority'
 import { ButtonHTMLAttributes, forwardRef } from 'react'
 
 const buttonVariants = cva(
-  'inline-flex items-center justify-center whitespace-nowrap rounded-control text-sm font-medium transition-all duration-150 active:scale-[0.97] active:shadow-[inset_0_1px_3px_rgba(0,0,0,0.35)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary disabled:pointer-events-none disabled:opacity-50 disabled:grayscale',
+  // 禁用态：浅色用「灰度 + 半透明」压暗即可；绛夜下灰度会把朱砂变成一块比卡片还亮的灰砖，
+  // 反而成了页面上最抢眼的东西，所以深色单独换成「沉底」样式（表面色 + 次级字），让禁用控件退到背景里。
+  'inline-flex items-center justify-center whitespace-nowrap rounded-control text-sm font-medium transition-all duration-150 active:scale-[0.97] active:shadow-[inset_0_1px_3px_rgba(0,0,0,0.35)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary disabled:pointer-events-none disabled:opacity-50 disabled:grayscale dark:disabled:grayscale-0 dark:disabled:bg-surface-hover dark:disabled:text-muted dark:disabled:opacity-100',
   {
     variants: {
       variant: {

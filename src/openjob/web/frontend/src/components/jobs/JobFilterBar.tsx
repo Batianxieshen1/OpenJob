@@ -221,7 +221,8 @@ export function JobFilterBar({
           type="button"
           variant="ghost"
           size="sm"
-          className="h-8 px-2 text-xs text-muted"
+          // 窄屏（1024）下这一行放不下 7 个控件，重置会孤零零掉到第二行；靠右对齐让它读起来像"清空筛选"而不是掉队
+          className="h-8 px-2 text-xs text-muted sm:ml-auto"
           disabled={!hasActiveJobFilters(filters)}
           onClick={onReset}
         >

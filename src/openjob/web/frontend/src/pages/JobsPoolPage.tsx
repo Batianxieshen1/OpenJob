@@ -42,8 +42,9 @@ function ExportMenu({
     { scope: 'all', label: '导出全部岗位', disabled: false },
   ]
   return (
-    <div ref={wrapRef} className="relative ml-auto">
-      <Button variant="secondary" size="sm" aria-expanded={open} onClick={() => setOpen(prev => !prev)}>
+    <div ref={wrapRef} className="relative">
+      {/* 与同组的「一键 AI 评分 / 评分选项」保持同一权重：这一组都是低频工具，不该有一个带描边显得更像主操作 */}
+      <Button variant="ghost" size="sm" aria-expanded={open} onClick={() => setOpen(prev => !prev)}>
         导出（{format.toUpperCase()}）
         <ChevronDown className={`ml-1 h-3.5 w-3.5 transition-transform duration-150 ${open ? 'rotate-180' : ''}`} aria-hidden />
       </Button>

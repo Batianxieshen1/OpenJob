@@ -39,6 +39,8 @@ const PLATFORM_LABELS: Record<string, string> = {
 }
 
 // 朱砂色阶：昼=晨刊朱砂 #C23A28，夜=绛夜提亮一档 #E04A32；同色透明度阶梯保证分类间可辨、与纸面/绛底均可区分
+// 夜里的阶梯不能照搬昼的：暗底上 0.09~0.17 的透明度几乎与卡片同色（实测最暗一段与卡片只差 17/255），
+// 所以夜的下限抬到 0.22，保证最后一个分类仍然看得见。
 const DONUT_COLORS_DAY = [
   'rgb(194 58 40)',
   'rgb(194 58 40 / 0.65)',
@@ -49,11 +51,11 @@ const DONUT_COLORS_DAY = [
 ]
 const DONUT_COLORS_NIGHT = [
   'rgb(224 74 50)',
-  'rgb(224 74 50 / 0.68)',
-  'rgb(224 74 50 / 0.46)',
-  'rgb(224 74 50 / 0.28)',
-  'rgb(224 74 50 / 0.17)',
-  'rgb(224 74 50 / 0.09)',
+  'rgb(224 74 50 / 0.74)',
+  'rgb(224 74 50 / 0.56)',
+  'rgb(224 74 50 / 0.42)',
+  'rgb(224 74 50 / 0.31)',
+  'rgb(224 74 50 / 0.22)',
 ]
 
 function displayName(key: string, labels?: Record<string, string>): string {
