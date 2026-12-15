@@ -33,7 +33,7 @@ export function TagsInput({ value, onChange, placeholder = '输入后按回车�
 
   return (
     <div className={cn(
-      'flex flex-wrap gap-1.5 min-h-[36px] p-2 rounded-md border border-card-border bg-card focus-within:ring-2 focus-within:ring-primary/30 focus-within:border-primary',
+      'flex flex-wrap gap-1.5 min-h-[36px] p-2 rounded-control border border-card-border bg-card focus-within:ring-2 focus-within:ring-primary/30 focus-within:border-primary',
       className
     )}>
       {value.map((tag, i) => (

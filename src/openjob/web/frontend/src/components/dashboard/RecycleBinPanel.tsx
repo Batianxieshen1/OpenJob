@@ -24,7 +24,7 @@ export function RecycleBinPanel({
 }: RecycleBinPanelProps) {
   const allSelected = jobs.length > 0 && jobs.every(job => selectedIds.includes(job.id))
   return (
-    <div className="rounded-3xl border border-card-border bg-card p-5">
+    <div className="rounded-overlay border border-card-border bg-card p-5">
       <div className="mb-4 flex flex-wrap items-start justify-between gap-4">
         <div>
           <div className="flex items-center gap-2"><Trash2 className="h-5 w-5 text-primary" /><h2 className="text-2xl font-semibold">回收站</h2></div>

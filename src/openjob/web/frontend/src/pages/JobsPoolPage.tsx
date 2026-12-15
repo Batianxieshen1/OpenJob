@@ -48,7 +48,7 @@ function ExportMenu({
         <ChevronDown className={`ml-1 h-3.5 w-3.5 transition-transform duration-150 ${open ? 'rotate-180' : ''}`} aria-hidden />
       </Button>
       {open && (
-        <div className="pop-in pop-origin-top absolute right-0 top-9 z-30 w-56 rounded-2xl border border-card-border bg-card p-2 shadow-pop">
+        <div className="pop-in pop-origin-top absolute right-0 top-9 z-30 w-56 rounded-card border border-card-border bg-card p-2 shadow-pop">
           <div className="mb-1.5 flex items-center gap-1.5 px-1.5">
             <span className="text-[11px] font-semibold text-muted">格式</span>
             <div className="ml-auto flex rounded-lg border border-card-border p-0.5">
@@ -480,7 +480,7 @@ const markManuallySent = async (job: Job) => {
   //（此前渲染在回收站分支早返回内，主视图点「放行筛选结果」看不到弹窗）
   const approvePreviewDialog = approvePreview && createPortal(
     <div className="overlay-in veil fixed inset-0 z-[90] flex items-center justify-center p-4 backdrop-blur-sm" onMouseDown={event => { if (event.target === event.currentTarget && !batchApproving) setApprovePreview(null) }}>
-      <div role="dialog" aria-modal="true" aria-label="放行筛选结果确认" className="pop-in w-full max-w-lg rounded-3xl border border-card-border bg-card p-6 shadow-2xl">
+      <div role="dialog" aria-modal="true" aria-label="放行筛选结果确认" className="pop-in w-full max-w-lg rounded-overlay border border-card-border bg-card p-6 shadow-pop">
         <h3 className="t-h2">批量放行筛选结果</h3>
         <ul className="mt-4 space-y-2 text-sm">
           <li>筛选结果共 <span className="font-semibold tabular-nums">{approvePreview.filteredCount + approvePreview.skippedCount}</span> 个岗位</li>
@@ -531,7 +531,7 @@ const markManuallySent = async (job: Job) => {
         {approvePreviewDialog}
         {permanentDeleteIds.length > 0 && (
           <div className="overlay-in veil fixed inset-0 z-50 flex items-center justify-center p-4" role="dialog" aria-modal="true">
-            <div className="pop-in w-full max-w-lg rounded-3xl border border-danger/30 bg-card p-6 shadow-2xl">
+            <div className="pop-in w-full max-w-lg rounded-overlay border border-danger/30 bg-card p-6 shadow-pop">
               <div className="flex items-start gap-3"><AlertTriangle className="mt-0.5 h-6 w-6 shrink-0 text-danger" /><div><h3 className="t-h2">确认永久删除</h3><p className="mt-2 text-sm leading-6 text-muted">将永久删除 {permanentDeleteIds.length} 条岗位及其历史，无法恢复。存在发送或回复证据的岗位会被后端拒绝删除。</p></div></div>
               <label className="mt-5 flex cursor-pointer items-start gap-3 rounded-2xl border border-danger/20 bg-danger/10 p-3 text-sm font-bold"><input type="checkbox" checked={permanentDeleteAcknowledged} onChange={event => setPermanentDeleteAcknowledged(event.target.checked)} className="mt-0.5 h-4 w-4 accent-danger" /><span>我确认永久删除，并了解此操作无法撤销。</span></label>
               <div className="mt-6 flex justify-end gap-3"><Button variant="secondary" size="sm" onClick={() => setPermanentDeleteIds([])}>取消</Button><Button variant="destructive" size="sm" disabled={!permanentDeleteAcknowledged} onClick={() => void confirmPermanentDelete()}>永久删除</Button></div>
@@ -543,7 +543,7 @@ const markManuallySent = async (job: Job) => {
   }
 
   return (
-    <div className="rounded-3xl border border-card-border bg-card p-5">
+    <div className="rounded-overlay border border-card-border bg-card p-5">
       <div className="mb-4 flex items-center justify-between">
         <div>
           <h2 className="t-h1 hidden lg:block">岗位池</h2>
@@ -597,10 +597,10 @@ const markManuallySent = async (job: Job) => {
           <Button variant="ghost" size="sm" className="hidden sm:inline-flex" onClick={() => { setShowRecycleBin(true); void loadRecycleBin() }}><Trash2 className="mr-1 h-3.5 w-3.5" />回收站 ({recycleJobs.length})</Button>
           <div className="hidden sm:block"><ExportMenu onExport={exportJobs} hasSelection={selectedIds.length > 0} hasFiltered={total > 0} /></div>
           <details className="relative sm:hidden">
-            <summary className="flex h-8 cursor-pointer list-none items-center rounded-md border border-card-border bg-card px-3 text-xs font-medium text-foreground">
+            <summary className="flex h-8 cursor-pointer list-none items-center rounded-control border border-card-border bg-card px-3 text-xs font-medium text-foreground">
               更多
             </summary>
-            <div className="pop-in absolute right-0 top-9 z-30 w-52 rounded-2xl border border-card-border bg-card p-1.5 shadow-pop">
+            <div className="pop-in absolute right-0 top-9 z-30 w-52 rounded-card border border-card-border bg-card p-1.5 shadow-pop">
               {[
                 {
                   label: quickScoring ? '评分中…' : '一键 AI 评分',

@@ -131,7 +131,7 @@ export function ScoreJobsDialog({ open, selectedJobIds, onClose, onStart }: Scor
 
   return (
     <div className="overlay-in veil fixed inset-0 z-50 flex items-center justify-center p-5">
-      <div className="pop-in w-full max-w-xl rounded-3xl border border-card-border bg-card p-6 shadow-2xl">
+      <div className="pop-in w-full max-w-xl rounded-overlay border border-card-border bg-card p-6 shadow-pop">
         <div className="flex items-start justify-between gap-4">
           <div>
             <div className="text-xs font-semibold tracking-[0.18em] text-primary">AI SCORING</div>

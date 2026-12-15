@@ -38,6 +38,11 @@
   --dur-fast: 120ms;
   --dur-base: 200ms;
   --dur-large: 320ms;
+
+  /* 阴影令牌：暖调（跟着纸面走）。早期钴蓝时期遗留的冷蓝灰 rgba(26,32,48,…) 已废弃 */
+  --shadow-shell: 0 24px 70px rgb(64 44 28 / 0.12), 0 2px 8px rgb(64 44 28 / 0.05);
+  --shadow-card: 0 1px 2px rgb(64 44 28 / 0.05), 0 8px 24px rgb(64 44 28 / 0.06);
+  --shadow-pop: 0 12px 32px rgb(64 44 28 / 0.16);
 }
 
 @media (prefers-color-scheme: dark) {
@@ -54,6 +59,10 @@
     --ink: 240 230 222;        /* 深色下胶囊反转为象牙 */
     --accent: 224 74 50;       /* #E04A32 朱砂提亮一档 */
     --accent-soft: 58 28 22;   /* #3A1C16 绛红浅底 */
+    /* 绛夜：阴影改纯黑加深（暖色阴影在暗底上看不见） */
+    --shadow-shell: 0 24px 70px rgb(0 0 0 / 0.5), 0 2px 8px rgb(0 0 0 / 0.35);
+    --shadow-card: 0 1px 2px rgb(0 0 0 / 0.3), 0 8px 24px rgb(0 0 0 / 0.28);
+    --shadow-pop: 0 12px 32px rgb(0 0 0 / 0.5);
   }
 }
 
@@ -70,6 +79,9 @@ html.dark {
   --ink: 240 230 222;
   --accent: 224 74 50;
   --accent-soft: 58 28 22;
+  --shadow-shell: 0 24px 70px rgb(0 0 0 / 0.5), 0 2px 8px rgb(0 0 0 / 0.35);
+  --shadow-card: 0 1px 2px rgb(0 0 0 / 0.3), 0 8px 24px rgb(0 0 0 / 0.28);
+  --shadow-pop: 0 12px 32px rgb(0 0 0 / 0.5);
 }
 
 * {

@@ -523,13 +523,13 @@ export default function ConfirmQueuePage() {
                 type="button"
                 aria-expanded={moreOpsOpen}
                 onClick={() => setMoreOpsOpen(prev => !prev)}
-                className="inline-flex h-8 items-center gap-1 rounded-md px-3 text-xs font-medium text-muted transition-soft hover:text-foreground"
+                className="inline-flex h-8 items-center gap-1 rounded-control px-3 text-xs font-medium text-muted transition-soft hover:text-foreground"
               >
                 更多操作
                 <ChevronDown className={`h-3.5 w-3.5 transition-transform duration-150 ${moreOpsOpen ? 'rotate-180' : ''}`} aria-hidden />
               </button>
               {moreOpsOpen && (
-                <div className="pop-in pop-origin-top absolute left-0 top-9 z-30 min-w-[190px] rounded-2xl border border-card-border bg-card p-1.5 shadow-pop">
+                <div className="pop-in pop-origin-top absolute left-0 top-9 z-30 min-w-[190px] rounded-card border border-card-border bg-card p-1.5 shadow-pop">
                   <button
                     type="button"
                     onClick={() => { setMoreOpsOpen(false); staleExitOverdue() }}

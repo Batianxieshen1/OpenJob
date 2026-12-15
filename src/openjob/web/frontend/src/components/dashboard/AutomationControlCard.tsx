@@ -102,7 +102,7 @@ export function AutomationControlCard({ activeTask, quota, modePending, onRunFul
               type="button"
               onClick={onRunFullFlow}
               disabled={!onRunFullFlow || modePending !== null}
-              className="flex h-9 flex-1 items-center justify-center gap-1.5 rounded-full bg-primary text-xs font-semibold text-white transition-soft hover:bg-primary/90 disabled:opacity-50"
+              className="flex h-9 flex-1 items-center justify-center gap-1.5 rounded-full bg-primary text-xs font-semibold text-white transition-soft hover:bg-primary/90 disabled:opacity-50 disabled:grayscale"
             >
               启动全流程
               <ArrowUpRight className="h-3.5 w-3.5" />

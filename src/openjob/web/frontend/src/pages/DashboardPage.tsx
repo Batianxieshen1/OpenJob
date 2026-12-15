@@ -239,7 +239,7 @@ function PreflightPanel({
   const heading = errors ? `启动检查发现 ${errors} 个问题` : `启动检查有 ${warnings} 项提醒`
 
   return (
-    <div className={`mt-3 rounded-3xl border p-4 ${
+    <div className={`mt-3 rounded-overlay border p-4 ${
       errors ? 'border-danger/30 bg-danger/10' : 'border-warning/30 bg-warning/10'
     }`}>
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -507,7 +507,7 @@ export default function DashboardPage() {
       )}
 
       {workbench.send_quota?.exhausted && (
-        <section className="rounded-3xl border border-warning/30 bg-warning/10 p-5 text-warning">
+        <section className="rounded-overlay border border-warning/30 bg-warning/10 p-5 text-warning">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
               <h3 className="text-lg font-semibold">今日发送额度已用完</h3>

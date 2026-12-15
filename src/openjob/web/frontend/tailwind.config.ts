@@ -36,9 +36,10 @@ export default {
         shell: 'var(--radius-shell)',
       },
       boxShadow: {
-        shell: '0 24px 70px rgba(26, 32, 48, 0.10), 0 2px 8px rgba(26, 32, 48, 0.04)',
-        card: '0 1px 2px rgba(26, 32, 48, 0.04), 0 8px 24px rgba(26, 32, 48, 0.05)',
-        pop: '0 12px 32px rgba(26, 32, 48, 0.14)',
+        // 指向 globals.css 的阴影令牌：浅色暖调、深色纯黑，随主题切换
+        shell: 'var(--shadow-shell)',
+        card: 'var(--shadow-card)',
+        pop: 'var(--shadow-pop)',
       },
       fontFamily: {
         sans: [

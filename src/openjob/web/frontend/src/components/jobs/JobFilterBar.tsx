@@ -62,7 +62,7 @@ function ChipSelect({
         <ChevronDown className={`h-3.5 w-3.5 transition-transform duration-150 ${open ? 'rotate-180' : ''}`} aria-hidden />
       </button>
       {open && (
-        <div className="pop-in pop-origin-top absolute left-0 top-9 z-30 min-w-[168px] rounded-2xl border border-card-border bg-card p-1.5 shadow-pop">
+        <div className="pop-in pop-origin-top absolute left-0 top-9 z-30 min-w-[168px] rounded-card border border-card-border bg-card p-1.5 shadow-pop">
           {options.map(option => (
             <button
               key={option.value}

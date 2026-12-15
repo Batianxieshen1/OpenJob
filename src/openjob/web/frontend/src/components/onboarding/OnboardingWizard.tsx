@@ -941,7 +941,7 @@ export function OnboardingWizard({
                 </label>
                 <div className="block text-xs font-bold text-muted">
                   目标城市
-                  <div className="mt-1 flex flex-wrap gap-1.5 rounded-md border border-card-border bg-card p-2">
+                  <div className="mt-1 flex flex-wrap gap-1.5 rounded-control border border-card-border bg-card p-2">
                     {cityOptions.slice(0, 18).map((city) => {
                       const selected = cities.includes(city.name)
                       return (

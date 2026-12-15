@@ -437,7 +437,7 @@ export default function ConfigPage() {
             <div>
               <label className="block text-xs text-foreground mb-2">简历文件</label>
               {resumeInfo ? (
-                <div className="flex items-center gap-3 rounded-md border border-card-border bg-surface-hover p-3">
+                <div className="flex items-center gap-3 rounded-control border border-card-border bg-surface-hover p-3">
                   <span className="text-sm font-bold text-foreground">📄 {resumeInfo.filename}</span>
                   <span className="text-xs text-muted">({(resumeInfo.size / 1024).toFixed(1)} KB)</span>
                   <button onClick={handleResumeDelete} aria-label="删除该简历文件" title="删除该简历文件" className="ml-auto text-danger hover:text-danger">
@@ -484,7 +484,7 @@ export default function ConfigPage() {
                 placeholder="例如：语气简洁；不要主动询问薪资；不要提能否出差"
                 rows={3}
                 maxLength={500}
-                className="w-full resize-y rounded-md border border-card-border bg-surface-hover px-3 py-2 text-sm text-foreground outline-none placeholder:text-muted focus:border-primary"
+                className="w-full resize-y rounded-control border border-card-border bg-surface-hover px-3 py-2 text-sm text-foreground outline-none placeholder:text-muted focus:border-primary"
               />
               <p className="mt-1 text-xs text-muted">仅补充语气和内容偏好，不能覆盖真实简历与安全规则。</p>
             </Field>
@@ -921,7 +921,7 @@ export default function ConfigPage() {
               />
             </div>
             <div className="grid items-end gap-4 md:grid-cols-2">
-              <div className="flex h-9 items-center justify-between rounded-md border border-card-border bg-surface-hover px-3">
+              <div className="flex h-9 items-center justify-between rounded-control border border-card-border bg-surface-hover px-3">
                 <label className="text-xs text-foreground">发送前模拟浏览</label>
                 <Switch checked={config.throttle?.browse_before_greet ?? true} onChange={v => updateConfig('throttle.browse_before_greet', v)} />
               </div>
@@ -1062,7 +1062,7 @@ function NumberRangeField({
 
   return (
     <Field label={label}>
-      <div className="flex h-9 items-center overflow-hidden rounded-md border border-card-border bg-card focus-within:border-primary focus-within:ring-2 focus-within:ring-primary/30">
+      <div className="flex h-9 items-center overflow-hidden rounded-control border border-card-border bg-card focus-within:border-primary focus-within:ring-2 focus-within:ring-primary/30">
         <span className="shrink-0 pl-3 text-[11px] text-muted">最少</span>
         <input
           aria-label={`${label}最少`}

@@ -80,7 +80,7 @@ export function Sidebar({ pendingReplies: pendingRepliesProp }: SidebarProps) {
             {/* Tooltip */}
             <span
               role="tooltip"
-              className="pointer-events-none absolute left-full z-50 ml-2.5 whitespace-nowrap rounded-lg bg-ink px-2.5 py-1.5 text-xs text-shell opacity-0 shadow-pop transition-soft group-hover:translate-x-0 group-hover:opacity-100 -translate-x-1"
+              className="pointer-events-none absolute left-full z-50 ml-2.5 whitespace-nowrap rounded-control bg-ink px-2.5 py-1.5 text-xs text-shell opacity-0 shadow-pop transition-soft group-hover:translate-x-0 group-hover:opacity-100 -translate-x-1"
             >
               {item.label}
             </span>

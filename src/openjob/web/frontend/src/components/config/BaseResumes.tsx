@@ -89,7 +89,7 @@ export function BaseResumes() {
           {bases.map(base => (
             <li
               key={base.id}
-              className="flex items-center gap-2 rounded-md border border-card-border bg-card px-3 py-2 text-xs"
+              className="flex items-center gap-2 rounded-control border border-card-border bg-card px-3 py-2 text-xs"
             >
               <span className="font-bold text-foreground">{base.name}</span>
               {base.direction && <span className="rounded bg-accent-soft px-1.5 py-0.5 text-primary">{base.direction}</span>}
@@ -122,23 +122,23 @@ export function BaseResumes() {
         </ul>
       )}
 
-      <div className="space-y-2 rounded-md border border-dashed border-card-border p-3">
+      <div className="space-y-2 rounded-control border border-dashed border-card-border p-3">
         <div className="grid grid-cols-2 gap-2">
           <input
             value={name}
             onChange={e => setName(e.target.value)}
             placeholder="底稿名称，如：数据分析方向"
-            className="h-8 rounded-md border border-card-border bg-card px-2 text-xs text-foreground outline-none placeholder:text-muted focus:border-primary"
+            className="h-8 rounded-control border border-card-border bg-card px-2 text-xs text-foreground outline-none placeholder:text-muted focus:border-primary"
           />
           <input
             value={direction}
             onChange={e => setDirection(e.target.value)}
             placeholder="方向关键词，如：数据分析（选填）"
-            className="h-8 rounded-md border border-card-border bg-card px-2 text-xs text-foreground outline-none placeholder:text-muted focus:border-primary"
+            className="h-8 rounded-control border border-card-border bg-card px-2 text-xs text-foreground outline-none placeholder:text-muted focus:border-primary"
           />
         </div>
         <div className="flex items-center gap-3">
-          <label className={`flex h-8 cursor-pointer items-center gap-1.5 rounded-md border border-card-border bg-card px-3 text-xs text-muted transition-soft hover:border-primary/50 hover:text-foreground ${uploading ? 'pointer-events-none opacity-60' : ''}`}>
+          <label className={`flex h-8 cursor-pointer items-center gap-1.5 rounded-control border border-card-border bg-card px-3 text-xs text-muted transition-soft hover:border-primary/50 hover:text-foreground ${uploading ? 'pointer-events-none opacity-60' : ''}`}>
             <Upload className="h-3.5 w-3.5" />
             {uploading ? '上传中…' : '选择文件上传'}
             <input
@@ -159,8 +159,8 @@ export function BaseResumes() {
         </div>
       </div>
 
-      {error && <p className="rounded-md bg-danger/10 px-3 py-2 text-xs text-danger">{error}</p>}
-      {notice && <p className="rounded-md bg-success/10 px-3 py-2 text-xs text-success">{notice}</p>}
+      {error && <p className="rounded-control bg-danger/10 px-3 py-2 text-xs text-danger">{error}</p>}
+      {notice && <p className="rounded-control bg-success/10 px-3 py-2 text-xs text-success">{notice}</p>}
       <Button variant="ghost" size="sm" onClick={load}>刷新列表</Button>
     </div>
   )

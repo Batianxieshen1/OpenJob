@@ -134,7 +134,7 @@ function MonitorExecutionView({ history, refresh }: { history: HistoryItem[]; re
     <div className="flex flex-col gap-4">
     <div className="order-2"><RunsPanel /></div>
     <div className="order-3"><DeliveryLogPanel /></div>
-    <div className="order-1 rounded-3xl border border-card-border bg-card p-5">
+    <div className="order-1 rounded-overlay border border-card-border bg-card p-5">
       <div className="mb-4 flex items-start justify-between gap-4">
         <div>
           <h1 className="hidden text-lg font-semibold lg:block">监测执行</h1>
