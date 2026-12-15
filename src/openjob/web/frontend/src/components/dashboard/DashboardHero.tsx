@@ -18,20 +18,29 @@ interface DashboardHeroProps {
   onGoConfirm: () => void
 }
 
-/** 夜间余烬尘：hero 卡内 canvas 粒子场（绛夜限定，reduced-motion 跳过） */
+/**
+ * 晨昏浮尘：hero 卡内 canvas 粒子场。
+ * 绛夜是「余烬火星」（亮、暖、偏红），晨刊是「暖色浮尘」（更淡、颗粒更小，不抢标题）。
+ * 两套配色共用同一套漂移轨迹；prefers-reduced-motion 整层跳过。
+ * 注意：切换主题时必须清空画布——否则从绛夜切回晨刊会留下一帧冻结的火星。
+ */
 function EmberCanvas() {
   const ref = useRef<HTMLCanvasElement>(null)
   const isDark = useIsDarkTheme()
 
   useEffect(() => {
-    if (!isDark) return
-    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return
     const canvas = ref.current
     if (!canvas) return
     const ctx = canvas.getContext('2d')
     if (!ctx) return
     const W = (canvas.width = canvas.clientWidth || 600)
     const H = (canvas.height = canvas.clientHeight || 220)
+    ctx.clearRect(0, 0, W, H)
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return
+    // 晨刊：陶土色更淡、颗粒更小；绛夜：余烬红更亮
+    const palette = isDark
+      ? { base: '224,74,50', hot: '240,138,110', alpha: 0.38, hotAlpha: 0.6, size: 1 }
+      : { base: '196,74,48', hot: '222,104,72', alpha: 0.3, hotAlpha: 0.44, size: 0.9 }
     const motes = Array.from({ length: 22 }, () => ({
       x: Math.random() * W,
       y: Math.random() * H,
@@ -54,18 +63,19 @@ function EmberCanvas() {
           m.x = Math.random() * W
         }
         const tw = 0.5 + 0.5 * Math.sin(t * (1.3 + m.sw) + m.ph * 3)
-        const a = (m.hot ? 0.6 : 0.38) * (0.3 + 0.7 * tw)
-        ctx.fillStyle = m.hot
-          ? `rgba(240,138,110,${a.toFixed(3)})`
-          : `rgba(224,74,50,${a.toFixed(3)})`
+        const a = (m.hot ? palette.hotAlpha : palette.alpha) * (0.3 + 0.7 * tw)
+        ctx.fillStyle = `rgba(${m.hot ? palette.hot : palette.base},${a.toFixed(3)})`
         ctx.beginPath()
-        ctx.arc(m.x, m.y, m.s, 0, Math.PI * 2)
+        ctx.arc(m.x, m.y, m.s * palette.size, 0, Math.PI * 2)
         ctx.fill()
       }
       raf = requestAnimationFrame(render)
     }
     raf = requestAnimationFrame(render)
-    return () => cancelAnimationFrame(raf)
+    return () => {
+      cancelAnimationFrame(raf)
+      ctx.clearRect(0, 0, W, H)
+    }
   }, [isDark])
 
   return (
@@ -98,7 +108,7 @@ export function DashboardHero({
   const animatedReady = useCountUp(readyToSendCount)
   return (
     <section className="press-head relative flex min-h-[212px] flex-col justify-between overflow-hidden rounded-module border border-card-border bg-card p-6 shadow-card">
-      {/* 夜间余烬尘：晨刊白天干净，绛夜夜里飘火星 */}
+      {/* 晨昏浮尘：晨刊飘暖尘，绛夜飘火星 */}
       <EmberCanvas />
       {/* 背景装饰：柔和朱砂红晕 + 细网格，克制不抢内容 */}
       <div
