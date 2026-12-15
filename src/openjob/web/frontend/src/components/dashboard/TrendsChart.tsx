@@ -100,7 +100,7 @@ export function TrendsChart() {
       </div>
       <div className="mt-2 h-[128px] w-full">
         <ResponsiveContainer width="100%" height="100%">
-          <LineChart data={data} margin={{ top: 8, right: 4, bottom: 0, left: -22 }}>
+          <LineChart data={data} margin={{ top: 8, right: 18, bottom: 0, left: -22 }}>
             <CartesianGrid vertical={false} stroke="rgb(var(--border-c))" strokeDasharray="3 6" />
             <XAxis dataKey="label" axisLine={false} tickLine={false} tick={<TodayTick />} interval={0} />
             <YAxis axisLine={false} tickLine={false} tick={{ fontSize: 10, fill: 'rgb(var(--text-3))' }} allowDecimals={false} />
