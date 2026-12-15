@@ -12,6 +12,7 @@ import { Card, CardHeader, CardTitle, CardContent } from '@/components/ui/card'
 import { Save, RotateCcw, Upload, Trash2, ChevronDown, ChevronRight, Compass, CheckCircle2, Circle, RefreshCw } from 'lucide-react'
 import { useState, useEffect } from 'react'
 import { useSearchParams } from 'react-router-dom'
+import { LoadingState } from '@/components/ui/Loading'
 
 const AI_SERVICES = {
   anthropic: {
@@ -313,7 +314,7 @@ export default function ConfigPage() {
   const todayLocal = `${localNow.getFullYear()}-${String(localNow.getMonth() + 1).padStart(2, '0')}-${String(localNow.getDate()).padStart(2, '0')}`
 
   if (loading) {
-    return <div className="flex items-center justify-center h-full text-muted text-sm">加载中...</div>
+    return <LoadingState />
   }
 
   if (error || !config) {

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { MessageCircle, Send } from 'lucide-react'
 import { parseUtc } from "@/lib/datetime"
 import { cn } from '@/lib/utils'
+import { PanelSkeleton } from '@/components/ui/Loading'
 
 interface DeliveryItem {
   id: number
@@ -58,7 +59,7 @@ export function DeliveryLogPanel() {
 
   useEffect(() => { load() }, [load])
 
-  if (!loaded) return <div className="rounded-module skeleton h-48" />
+  if (!loaded) return <PanelSkeleton variant="list" rows={3} />
   if (!log) return null
 
   return (

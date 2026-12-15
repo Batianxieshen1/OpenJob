@@ -10,6 +10,7 @@ import { JobFilterBar } from '@/components/jobs/JobFilterBar'
 import { JobActionCard, JobDetailModal, waitingDays } from '@/components/jobs/JobCards'
 import { Notice } from "@/components/ui/Notice"
 import { EmptyState } from '@/components/ui/EmptyState'
+import { LoadingState } from '@/components/ui/Loading'
 import { cn } from '@/lib/utils'
 
 const PAGE_SIZE = 16
@@ -354,7 +355,7 @@ export default function ConfirmQueuePage() {
   }
 
   if (loading) {
-    return <div className="flex h-full items-center justify-center text-sm text-muted">加载中...</div>
+    return <LoadingState />
   }
 
   return (

@@ -4,6 +4,7 @@ import { useNavigate } from 'react-router-dom'
 import { useDashboard, type HistoryItem } from '@/hooks/useDashboard'
 import { Button } from '@/components/ui/button'
 import { EmptyState } from '@/components/ui/EmptyState'
+import { LoadingState } from '@/components/ui/Loading'
 import { BrandLogo } from '@/components/brand/Brand'
 import { MessageCircle, Radar } from 'lucide-react'
 import { RunsPanel } from '@/components/monitor/RunsPanel'
@@ -55,7 +56,7 @@ function latestHrText(item: HistoryItem) {
 export default function MonitorPage() {
   const { history, loading, refresh } = useDashboard('monitor')
   if (loading) {
-    return <div className="flex h-full items-center justify-center text-sm text-muted">加载中...</div>
+    return <LoadingState />
   }
   return <MonitorExecutionView history={history} refresh={refresh} />
 }

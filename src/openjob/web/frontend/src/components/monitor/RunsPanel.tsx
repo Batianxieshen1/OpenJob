@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Activity, AlertTriangle, ListChecks } from 'lucide-react'
 import { cn } from '@/lib/utils'
+import { PanelSkeleton } from '@/components/ui/Loading'
 
 interface RunRow {
   id: string
@@ -109,7 +110,7 @@ export function RunsPanel() {
     return () => { cancelled = true }
   }, [])
 
-  if (!loaded) return <div className="rounded-module skeleton h-40" />
+  if (!loaded) return <PanelSkeleton variant="grid" />
 
   return (
     <section className="rounded-module border border-card-border bg-card p-5">

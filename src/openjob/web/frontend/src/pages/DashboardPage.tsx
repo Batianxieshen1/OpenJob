@@ -1,5 +1,6 @@
 import { AnimatedNumber } from "@/components/ui/AnimatedNumber"
 import { Notice } from "@/components/ui/Notice"
+import { CardSkeleton, LoadingState } from '@/components/ui/Loading'
 import { lazy, Suspense, useEffect, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useDashboard, type CollectionProgress, type HistoryItem, type Job, type WorkbenchTask } from '@/hooks/useDashboard'
@@ -418,7 +419,7 @@ export default function DashboardPage() {
   }
 
   if (loading) {
-    return <div className="flex h-full items-center justify-center text-sm text-muted">加载中...</div>
+    return <LoadingState />
   }
 
   return (
@@ -582,12 +583,12 @@ export default function DashboardPage() {
           )}
         </div>
         <div className="reveal md:col-span-2 xl:col-span-4">
-          <Suspense fallback={<div className="h-[196px] rounded-module skeleton" />}>
+          <Suspense fallback={<CardSkeleton />}>
             <TrendsChart />
           </Suspense>
         </div>
         <div className="reveal xl:col-span-4">
-          <Suspense fallback={<div className="h-[196px] rounded-module skeleton" />}>
+          <Suspense fallback={<CardSkeleton />}>
             <UsageDonutCard />
           </Suspense>
         </div>

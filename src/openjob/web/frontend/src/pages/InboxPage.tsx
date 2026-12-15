@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { EmptyState } from '@/components/ui/EmptyState'
+import { LoadingState } from '@/components/ui/Loading'
 import { Check, CheckCheck, ClipboardCopy, Inbox, Link2, Sparkles, XCircle } from 'lucide-react'
 import { parseUtc } from "@/lib/datetime"
 import { cn } from '@/lib/utils'
@@ -201,7 +202,7 @@ export default function InboxPage() {
       {notice && <div className="rise-in rounded-card border border-card-border bg-card px-4 py-3 text-sm text-foreground">{notice}</div>}
 
       {loading ? (
-        <div className="flex h-40 items-center justify-center text-sm text-muted">加载中...</div>
+        <LoadingState />
       ) : conversations.length === 0 ? (
         <EmptyState
           icon={Inbox}
