@@ -450,7 +450,7 @@ export default function DashboardPage() {
         <div className="rise-in rounded-module border border-card-border bg-card p-4 shadow-card">
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div>
-              <div className="text-sm font-semibold">任务运行状态</div>
+              <h3 className="text-[15px] font-semibold">任务运行状态</h3>
               <p className="mt-1 text-xs leading-5 text-muted">如果点击后浏览器没有反应，请先打开 BOSS 直聘并确认已登录；常见失败原因是 BOSS 未登录或浏览器调试连接不可用。</p>
             </div>
             <span className="rounded-full bg-accent-soft px-3 py-1 text-xs font-semibold text-primary">

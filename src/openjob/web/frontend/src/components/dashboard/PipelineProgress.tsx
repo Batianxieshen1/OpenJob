@@ -51,7 +51,7 @@ export function PipelineProgress({ funnelToday, pendingCount }: PipelineProgress
     <section className="flex min-h-[108px] flex-col justify-center rounded-module border border-card-border bg-card px-6 py-5 shadow-card">
       <div className="flex items-center justify-between gap-2">
         <div className="min-w-0">
-          <h3 className="text-[13px] font-semibold text-muted">今日求职流程</h3>
+          <h3 className="text-[15px] font-semibold">今日求职流程</h3>
           {!todayActive && pendingCount > 0 && (
             <p className="mt-0.5 text-[11px] text-warning">
               今日尚无新进展；确认队列还有 {pendingCount} 个历史岗位待处理

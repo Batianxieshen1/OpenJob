@@ -28,7 +28,7 @@ export function AutomationControlCard({ activeTask, quota, modePending, onRunFul
     }`}>
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div>
-          <div className={`text-[11px] font-medium tracking-[0.18em] ${dark ? 'text-shell/65 dark:text-white/65' : 'text-muted'}`}>今日自动化</div>
+          <h3 className="text-[15px] font-semibold">今日自动化</h3>
           <div className="mt-1 max-w-full text-[13px] font-semibold sm:text-sm">{today}</div>
         </div>
         <button

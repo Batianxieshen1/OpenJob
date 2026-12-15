@@ -37,7 +37,7 @@ export function ScheduledCollectionCard({ schedule }: { schedule: ScheduledColle
             <CalendarClock className="h-4.5 w-4.5" />
           </span>
           <div className="min-w-0">
-            <h3 className="text-[13px] font-semibold text-foreground">计划任务</h3>
+            <h3 className="text-[15px] font-semibold">计划任务</h3>
             <p className="mt-0.5 truncate text-[11px] text-muted">
               {schedule.enabled ? (paused ? '今日已暂停' : '仅采集 + AI 评分') : '尚未启用'}
             </p>
