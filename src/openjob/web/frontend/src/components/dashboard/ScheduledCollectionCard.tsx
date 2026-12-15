@@ -34,7 +34,7 @@ export function ScheduledCollectionCard({ schedule }: { schedule: ScheduledColle
       <div className="flex items-start justify-between gap-3">
         <div className="flex min-w-0 items-center gap-2.5">
           <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-2xl bg-primary/10 text-primary">
-            <CalendarClock className="h-4.5 w-4.5" />
+            <CalendarClock className="h-[18px] w-[18px]" />
           </span>
           <div className="min-w-0">
             <h3 className="text-[15px] font-semibold">计划任务</h3>
@@ -64,15 +64,15 @@ export function ScheduledCollectionCard({ schedule }: { schedule: ScheduledColle
 
       <div className="mt-3 rounded-xl border border-card-border px-3 py-2 text-[11px] text-muted">
         今日完成 <span className="font-semibold tabular-nums text-foreground">{schedule.today_executed}</span>
-        <span className="mx-1.5 text-border-c">·</span>最近新增 <span className="font-semibold tabular-nums text-foreground">{last?.new_jobs_count ?? 0}</span>
-        <span className="mx-1.5 text-border-c">·</span>最近高分 <span className="font-semibold tabular-nums text-foreground">{last?.high_score_count ?? 0}</span>
+        <span className="mx-1.5 text-card-border">·</span>最近新增 <span className="font-semibold tabular-nums text-foreground">{last?.new_jobs_count ?? 0}</span>
+        <span className="mx-1.5 text-card-border">·</span>最近高分 <span className="font-semibold tabular-nums text-foreground">{last?.high_score_count ?? 0}</span>
       </div>
 
       <div className="mt-auto flex items-center gap-2 pt-3 text-[11px] text-muted">
         {last?.status === 'completed' ? <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-success" /> : last?.status === 'failed' ? <XCircle className="h-3.5 w-3.5 shrink-0 text-danger" /> : <ShieldCheck className="h-3.5 w-3.5 shrink-0 text-primary" />}
         <span className={`shrink-0 rounded-full px-2 py-0.5 font-semibold ${statusTone}`}>{statusText(last?.status)}</span>
-        <span className="truncate" title={last?.reason || '不会自动发送招呼语、简历或回复'}>{last?.reason || '不会自动发送任何内容'}</span>
-        <span className="ml-auto shrink-0 text-muted-3">不会自动发送任何内容</span>
+        {last?.reason && <span className="truncate" title={last.reason}>{last.reason}</span>}
+        <span className="ml-auto shrink-0 text-muted-3" title="不会自动发送招呼语、简历或回复">不会自动发送任何内容</span>
       </div>
     </section>
   )

@@ -14,7 +14,7 @@ import { JobDetailModal } from '@/components/jobs/JobCards'
 import { EmptyState } from '@/components/ui/EmptyState'
 import { hasInvalidSalaryRange, EMPTY_JOB_FILTERS, filterJobs, type JobFilters } from '@/lib/jobFilters'
 import { getStatusLabel } from '@/lib/status'
-import { AlertTriangle, BriefcaseBusiness, ChevronDown, Download, ExternalLink, Send, Eye, Trash2 } from 'lucide-react'
+import { AlertTriangle, ChevronDown, Download, ExternalLink, Send, Eye, Trash2 } from 'lucide-react'
 
 function ExportMenu({
   onExport,
@@ -551,7 +551,6 @@ const markManuallySent = async (job: Job) => {
         </div>
         <div className="flex items-center gap-2">
           <Button variant="secondary" size="sm" onClick={() => { setShowRecycleBin(true); void loadRecycleBin() }}><Trash2 className="mr-1 h-4 w-4" />回收站 ({recycleJobs.length})</Button>
-          <BriefcaseBusiness className="h-6 w-6 text-primary" />
         </div>
       </div>
       <JobFilterBar
@@ -594,7 +593,6 @@ const markManuallySent = async (job: Job) => {
             {quickScoring ? '评分中…' : '一键 AI 评分'}
           </Button>
           <Button variant="ghost" size="sm" className="hidden sm:inline-flex" onClick={() => setShowScoreDialog(true)}>评分选项</Button>
-          <Button variant="ghost" size="sm" className="hidden sm:inline-flex" onClick={() => { setShowRecycleBin(true); void loadRecycleBin() }}><Trash2 className="mr-1 h-3.5 w-3.5" />回收站 ({recycleJobs.length})</Button>
           <div className="hidden sm:block"><ExportMenu onExport={exportJobs} hasSelection={selectedIds.length > 0} hasFiltered={total > 0} /></div>
           <details className="relative sm:hidden">
             <summary className="flex h-8 cursor-pointer list-none items-center rounded-control border border-card-border bg-card px-3 text-xs font-medium text-foreground">

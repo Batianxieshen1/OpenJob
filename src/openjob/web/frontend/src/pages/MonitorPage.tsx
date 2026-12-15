@@ -140,7 +140,6 @@ function MonitorExecutionView({ history, refresh }: { history: HistoryItem[]; re
           <h1 className="t-h1 hidden lg:block">监测执行</h1>
           <p className="mt-1 text-[13px] text-muted">处理监测发现的 HR 问题、回复建议和结果；需要时也可以手动跑一轮监测。</p>
         </div>
-        <span className="rounded-full bg-accent-soft px-3 py-2 text-xs font-semibold text-primary">待处理 {pendingItems.length}</span>
       </div>
       <div className="mb-4 flex flex-wrap gap-2">
         {[

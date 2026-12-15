@@ -120,7 +120,7 @@ export function DashboardHero({
       <div className="relative">
         <div className="flex items-baseline justify-between border-b border-card-border pb-2">
           <div className="text-[11px] font-semibold tracking-[0.22em] text-primary">OPENJOB DAILY</div>
-          <div className="font-mono text-[11px] tracking-[0.1em] text-muted-3">{today}</div>
+          <div className="font-mono text-[11px] tracking-[0.1em] text-muted-3" title="按浏览器本地时区显示">{today}</div>
         </div>
         <h2
           className="mt-3 text-[24px] font-bold leading-tight tracking-tight xl:text-[26px]"
@@ -196,7 +196,6 @@ export function DashboardHero({
         >
           <RefreshCw className={refreshing ? 'h-4 w-4 animate-spin' : 'h-4 w-4'} />
         </button>
-        <span className="hidden whitespace-nowrap text-xs text-muted-3 md:inline" title="按浏览器本地时区显示">{today}</span>
       </div>
     </section>
   )
