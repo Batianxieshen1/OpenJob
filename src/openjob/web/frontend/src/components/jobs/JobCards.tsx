@@ -385,10 +385,10 @@ export function JobActionCard({ job, selected, onToggle, onDetail, onReject, fli
         <div className="flex min-w-0 items-center gap-2.5">
           <CompanyAvatar company={job.company} logoPath={job.company_logo_path} size={38} />
           <div className="min-w-0">
-            <div className="flex items-baseline gap-1.5">
+            <div className="flex flex-col gap-0.5 sm:flex-row sm:items-baseline sm:gap-1.5">
               <span className="truncate font-semibold text-foreground">{job.company}</span>
-              <span className="shrink-0 text-muted-3">｜</span>
-              <span className="truncate font-semibold text-foreground">{job.title}</span>
+              <span className="hidden shrink-0 text-muted-3 sm:inline">｜</span>
+              <span className="line-clamp-2 font-semibold text-foreground sm:truncate">{job.title}</span>
             </div>
             <div className="mt-1 text-xs text-muted">{jobSubtitle(job)}</div>
             {(job.hr_name || job.hr_active) && (

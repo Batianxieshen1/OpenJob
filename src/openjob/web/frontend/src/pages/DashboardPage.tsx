@@ -540,6 +540,7 @@ export default function DashboardPage() {
             activeTask={activeTask}
             quota={workbench.send_quota}
             modePending={modePending}
+            onRunFullFlow={() => { setCollectDialogMode('full'); setCollectDialogOpen(true) }}
             onStopTask={() => { if (activeTask) void handleModeClick(activeTask.mode as WorkbenchMode) }}
           />
         </div>

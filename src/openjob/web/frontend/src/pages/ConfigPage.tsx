@@ -370,19 +370,9 @@ export default function ConfigPage() {
 
   return (
     <div className="space-y-4 pr-4">
-      <header className="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <h1 className="t-h1 hidden lg:block">配置</h1>
-          <p className="mt-1 text-[13px] text-muted">所有设置只保存在本地 config.yaml，修改后记得保存。</p>
-        </div>
-        <Button
-          variant="secondary"
-          size="sm"
-          onClick={() => window.dispatchEvent(new Event('openjob-open-onboarding'))}
-        >
-          <Compass className="w-3 h-3 mr-1" />
-          设置向导
-        </Button>
+      <header>
+        <h1 className="t-h1 hidden lg:block">配置</h1>
+        <p className="mt-1 text-[13px] text-muted">所有设置只保存在本地 config.yaml，修改后记得保存。</p>
       </header>
         {/* Actions bar */}
         <div className="sticky top-0 z-20 -mx-1 flex items-center justify-between gap-2 border-b border-card-border bg-background/95 px-1 py-2 backdrop-blur">

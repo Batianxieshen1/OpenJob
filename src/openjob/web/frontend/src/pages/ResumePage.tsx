@@ -338,10 +338,8 @@ export default function ResumePage() {
             ))}
           </ol>
           <div className="mt-4 flex flex-wrap items-center justify-end gap-2">
-            <div className="flex gap-2">
-              <Button variant="secondary" size="sm" onClick={() => navigate('/config')}>上传简历底稿</Button>
-              <Button variant="secondary" size="sm" onClick={() => navigate('/jobs')}>去岗位池挑选岗位</Button>
-            </div>
+            <Button variant="secondary" size="sm" onClick={() => navigate('/config')}>上传简历底稿</Button>
+            <Button variant="secondary" size="sm" onClick={() => navigate('/jobs')}>去岗位池挑选岗位</Button>
           </div>
         </section>
       )}
@@ -351,18 +349,6 @@ export default function ResumePage() {
       )}
       {notice && (
         <div className="rounded-card border border-card-border bg-card px-4 py-3 text-sm text-foreground">{notice}</div>
-      )}
-
-      {!selectedJobId && !jobsLoading && (
-        <div className="rounded-card border border-dashed border-card-border px-6 py-16 text-center">
-          <p className="text-sm text-muted">先选择一个岗位，再点击「按此 JD 优化」生成定制简历。</p>
-          <p className="mt-1 text-xs text-muted">还没有合适的岗位？先去工作台采集并完成 AI 评分。</p>
-          <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
-            <button type="button" onClick={() => navigate('/jobs')} className="rounded-full border border-card-border bg-card px-4 py-2 text-xs font-semibold text-foreground transition-soft hover:border-primary/40 hover:text-primary">去岗位池挑岗位</button>
-            <button type="button" onClick={() => navigate('/config?section=profile')} className="rounded-full border border-card-border bg-card px-4 py-2 text-xs font-semibold text-foreground transition-soft hover:border-primary/40 hover:text-primary">维护简历素材库</button>
-            <button type="button" onClick={() => navigate('/confirm')} className="rounded-full border border-card-border bg-card px-4 py-2 text-xs font-semibold text-foreground transition-soft hover:border-primary/40 hover:text-primary">看待确认队列</button>
-          </div>
-        </div>
       )}
 
       {selectedJobId && phase === 'generating' && (
