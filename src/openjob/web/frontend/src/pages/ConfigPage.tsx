@@ -11,6 +11,7 @@ import { ResumeMaterials } from '@/components/config/ResumeMaterials'
 import { Card, CardHeader, CardTitle, CardContent } from '@/components/ui/card'
 import { Save, RotateCcw, Upload, Trash2, ChevronDown, ChevronRight, Compass, CheckCircle2, Circle, RefreshCw } from 'lucide-react'
 import { useState, useEffect } from 'react'
+import { useSearchParams } from 'react-router-dom'
 
 const AI_SERVICES = {
   anthropic: {
@@ -53,12 +54,22 @@ const SCHEDULE_PLATFORMS: Array<{ id: PlatformId; label: string }> = [
 
 export default function ConfigPage() {
   const { config, schema, loading, saving, dirty, error, message, updateConfig, saveConfig, resetConfig } = useConfig()
-  const requestedSection = new URLSearchParams(window.location.search).get('section')
+  const [searchParams] = useSearchParams()
+  const requestedSection = searchParams.get('section')
   const [expandedSections, setExpandedSections] = useState<Record<string, boolean>>(() => ({
     profile: true,
     search: true,
     ...(requestedSection ? { [requestedSection]: true } : {}),
   }))
+  // 深链 ?section=xxx：展开对应分区并滚到它（原来靠整页刷新才生效，而且不会滚动）
+  useEffect(() => {
+    if (!requestedSection || loading) return
+    setExpandedSections(prev => (prev[requestedSection] ? prev : { ...prev, [requestedSection]: true }))
+    const timer = window.setTimeout(() => {
+      document.getElementById(`section-${requestedSection}`)?.scrollIntoView({ block: 'start' })
+    }, 120)
+    return () => window.clearTimeout(timer)
+  }, [requestedSection, loading])
   const [resumeInfo, setResumeInfo] = useState<any>(null)
   const [resumeUploadError, setResumeUploadError] = useState('')
   const [aiTest, setAiTest] = useState<{ testing: boolean; ok?: boolean; message?: string }>({ testing: false })

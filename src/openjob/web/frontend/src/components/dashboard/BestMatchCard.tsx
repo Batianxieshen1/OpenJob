@@ -1,9 +1,11 @@
 import { Star } from 'lucide-react'
+import { useNavigate } from 'react-router-dom'
 import { CompanyAvatar } from '@/components/jobs/CompanyAvatar'
 import type { Job } from '@/hooks/useDashboard'
 
 /** 最佳匹配卡：今日评分最高的 1–3 个岗位，公司首字母圆形标做视觉焦点 */
 export function BestMatchCard({ jobs }: { jobs: Job[] }) {
+  const navigate = useNavigate()
   const top = [...jobs].sort((a, b) => (b.score || 0) - (a.score || 0)).slice(0, 3)
   const best = top[0]
 
@@ -41,7 +43,7 @@ export function BestMatchCard({ jobs }: { jobs: Job[] }) {
 
           <button
             type="button"
-            onClick={() => { window.location.href = '/confirm' }}
+            onClick={() => navigate('/confirm')}
             className="mt-auto pt-3 text-left text-xs font-semibold text-primary transition-soft hover:opacity-80"
           >
             去确认投递 →

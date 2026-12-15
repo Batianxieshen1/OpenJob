@@ -1,4 +1,5 @@
 import { ArrowUpRight, Square } from 'lucide-react'
+import { useNavigate } from 'react-router-dom'
 import { cn } from '@/lib/utils'
 import type { WorkbenchTask } from '@/hooks/useDashboard'
 
@@ -14,6 +15,7 @@ const SEND_WINDOW = '09:00–16:00'
 
 /** 今日自动化控制：日期 / 发送窗口 / 额度 / 启动停止（对应参考图右上控制卡） */
 export function AutomationControlCard({ activeTask, quota, modePending, onRunFullFlow, onStopTask }: AutomationControlCardProps) {
+  const navigate = useNavigate()
   const running = Boolean(activeTask)
   const usagePct = quota.daily_limit > 0 ? Math.min(100, Math.round((quota.sent / quota.daily_limit) * 100)) : 0
 
@@ -31,7 +33,7 @@ export function AutomationControlCard({ activeTask, quota, modePending, onRunFul
         </div>
         <button
           type="button"
-          onClick={() => { window.location.href = '/config?section=throttle' }}
+          onClick={() => navigate('/config?section=collection')}
           className={`flex items-center gap-1 rounded-full border px-3 py-1.5 text-xs transition-soft ${
             dark ? 'border-shell/15 dark:border-white/20 text-shell/90 dark:text-white/95 hover:border-shell/40 hover:text-shell'
                  : 'border-card-border text-muted hover:border-primary/40 hover:text-foreground'
@@ -107,7 +109,7 @@ export function AutomationControlCard({ activeTask, quota, modePending, onRunFul
             </button>
             <button
               type="button"
-              onClick={() => { window.location.href = '/config?section=throttle' }}
+              onClick={() => navigate('/config?section=collection')}
               className="flex h-10 items-center justify-center rounded-full border border-card-border px-3 text-xs font-semibold text-muted transition-soft hover:border-primary/40 hover:text-foreground"
             >
               调整节奏

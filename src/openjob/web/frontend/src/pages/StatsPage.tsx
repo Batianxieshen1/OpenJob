@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { useNavigate } from 'react-router-dom'
 import { PieChart, Pie, Cell, ResponsiveContainer, Tooltip } from 'recharts'
 import { Building2, GraduationCap, MapPin, Wallet } from 'lucide-react'
 import { cn } from '@/lib/utils'
@@ -209,6 +210,7 @@ const SCOPE_LABELS: Record<Scope, string> = {
 }
 
 export default function StatsPage() {
+  const navigate = useNavigate()
   const [scope, setScope] = useState<Scope>('all')
   const fetchSeqRef = useRef(0)
   const [stats, setStats] = useState<MarketStats | null>(null)
@@ -287,7 +289,7 @@ export default function StatsPage() {
           <p className="mt-1 text-xs text-muted">先在工作台运行一次采集并评分，之后这里会生成市场画像。</p>
           <button
             type="button"
-            onClick={() => { window.location.href = '/' }}
+            onClick={() => navigate('/')}
             className="mt-4 rounded-full bg-ink px-5 py-2 text-xs font-semibold text-shell transition-soft hover:-translate-y-px"
           >
             去工作台运行采集

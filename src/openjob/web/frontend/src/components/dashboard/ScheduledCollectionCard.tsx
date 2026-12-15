@@ -1,4 +1,5 @@
 import { CalendarClock, CheckCircle2, ChevronRight, CirclePause, Clock3, ShieldCheck, XCircle } from 'lucide-react'
+import { useNavigate } from 'react-router-dom'
 import type { ScheduledCollectionSummary } from '@/hooks/useDashboard'
 
 function formatDateTime(value: string | null) {
@@ -19,6 +20,7 @@ function statusText(status?: string) {
 }
 
 export function ScheduledCollectionCard({ schedule }: { schedule: ScheduledCollectionSummary }) {
+  const navigate = useNavigate()
   const last = schedule.last_run
   const paused = schedule.pause_today
   const statusTone = last?.status === 'completed'
@@ -45,7 +47,7 @@ export function ScheduledCollectionCard({ schedule }: { schedule: ScheduledColle
         </div>
         <button
           type="button"
-          onClick={() => { window.location.href = '/config?section=collection_schedule' }}
+          onClick={() => navigate('/config?section=collection_schedule')}
           className="flex shrink-0 items-center gap-0.5 rounded-full px-2 py-1 text-[11px] font-semibold text-primary transition-soft hover:bg-accent-soft"
         >
           设置 <ChevronRight className="h-3.5 w-3.5" />

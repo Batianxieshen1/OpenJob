@@ -1,6 +1,7 @@
 import { AnimatedNumber } from "@/components/ui/AnimatedNumber"
 import { Notice } from "@/components/ui/Notice"
 import { lazy, Suspense, useEffect, useMemo, useState } from 'react'
+import { useNavigate } from 'react-router-dom'
 import { useDashboard, type CollectionProgress, type HistoryItem, type Job, type WorkbenchTask } from '@/hooks/useDashboard'
 import { useJobSearch, type JobSortKey, type JobSortOrder } from '@/hooks/useJobSearch'
 import { Button } from '@/components/ui/button'
@@ -230,6 +231,7 @@ function PreflightPanel({
   checking: boolean
   onRetry: () => void
 }) {
+  const navigate = useNavigate()
   const actionableChecks = checks.filter(check => check.status !== 'pass')
   if (actionableChecks.length === 0) return null
 
@@ -251,7 +253,7 @@ function PreflightPanel({
         </div>
         <div className="flex items-center gap-2">
           {needsConfig && (
-            <Button variant="secondary" size="sm" onClick={() => window.location.assign('/config')}>
+            <Button variant="secondary" size="sm" onClick={() => navigate('/config')}>
               打开配置
             </Button>
           )}
@@ -298,6 +300,7 @@ export default function DashboardPage() {
     startTask,
     stopTask,
   } = useDashboard('workbench')
+  const navigate = useNavigate()
   const [notice, setNotice] = useState('')
   const [preflightChecks, setPreflightChecks] = useState<PreflightCheck[]>([])
   const [preflightMode, setPreflightMode] = useState<WorkbenchMode>('full')
@@ -433,7 +436,7 @@ export default function DashboardPage() {
             pendingCount={workbench.pending_confirmation.length}
             replyCount={pendingReplies.length}
             readyToSendCount={workbench.pending_greetings.length}
-            onGoConfirm={() => window.location.assign('/confirm')}
+            onGoConfirm={() => navigate('/confirm')}
           />
         </div>
         <div className="xl:col-span-4">
@@ -496,7 +499,7 @@ export default function DashboardPage() {
                   <div className="mt-1">{taskStopReasonLabel(activeTask.stop_reason)}</div>
                 </div>
                 {activeTask.stop_reason === 'daily_limit' && (
-                  <Button size="sm" variant="secondary" onClick={() => { window.location.href = '/config?section=throttle' }}>
+                  <Button size="sm" variant="secondary" onClick={() => navigate('/config?section=collection')}>
                     去设置发送额度
                   </Button>
                 )}
@@ -515,7 +518,7 @@ export default function DashboardPage() {
                 今日已发送 {workbench.send_quota.sent}/{workbench.send_quota.daily_limit} 条，未发送岗位已保留在“待发送招呼语”；明日额度恢复后再重试。
               </p>
             </div>
-            <Button variant="secondary" size="sm" onClick={() => { window.location.href = '/config?section=throttle' }}>
+            <Button variant="secondary" size="sm" onClick={() => navigate('/config?section=collection')}>
               去设置发送额度
             </Button>
           </div>
@@ -525,7 +528,7 @@ export default function DashboardPage() {
       {!activeTask && visibleTask && (
         <div className="flex flex-wrap items-center justify-between gap-2 rounded-card border border-card-border bg-card px-4 py-2.5 text-xs text-muted shadow-card">
           <span>上次任务：<span className="font-semibold text-foreground">{visibleTask?.label}</span> · {taskStatusText(visibleTask?.status || '')} · {currentTaskStage(visibleTask?.logs)}</span>
-          <button type="button" onClick={() => { window.location.href = '/monitor' }} className="font-semibold text-primary transition-soft hover:opacity-80">查看监测 →</button>
+          <button type="button" onClick={() => navigate('/monitor')} className="font-semibold text-primary transition-soft hover:opacity-80">查看监测 →</button>
         </div>
       )}
 
@@ -556,7 +559,7 @@ export default function DashboardPage() {
           {workbench.delivery_aging && (
             <button
               type="button"
-              onClick={() => { window.location.hash = ''; window.location.assign('/confirm') }}
+              onClick={() => navigate('/confirm')}
               className="mt-4 w-full rounded-module border border-card-border bg-card p-4 text-left transition-soft hover:border-primary/30"
             >
               <div className="text-xs font-semibold text-muted">队列健康（B9）</div>

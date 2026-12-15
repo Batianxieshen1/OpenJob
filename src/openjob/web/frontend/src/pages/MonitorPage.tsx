@@ -1,5 +1,6 @@
 import { formatUtcTime } from "@/lib/datetime"
 import { useEffect, useMemo, useState } from 'react'
+import { useNavigate } from 'react-router-dom'
 import { useDashboard, type HistoryItem } from '@/hooks/useDashboard'
 import { Button } from '@/components/ui/button'
 import { EmptyState } from '@/components/ui/EmptyState'
@@ -60,6 +61,7 @@ export default function MonitorPage() {
 }
 
 function MonitorExecutionView({ history, refresh }: { history: HistoryItem[]; refresh: () => Promise<void> }) {
+  const navigate = useNavigate()
   const pendingReplies = uniqueLatestByJob(history.filter(item =>
     item.action === 'reply_pending' && !isReplyPendingResolved(item, history)
   ))
@@ -251,7 +253,7 @@ function MonitorExecutionView({ history, refresh }: { history: HistoryItem[]; re
                 <Button
                   variant="secondary"
                   size="sm"
-                  onClick={() => { window.location.href = '/config' }}
+                  onClick={() => navigate('/config')}
                 >
                   配置监测规则
                 </Button>

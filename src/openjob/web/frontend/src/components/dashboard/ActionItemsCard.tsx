@@ -1,4 +1,5 @@
 import { ArrowUpRight, FileWarning, Inbox, Send } from 'lucide-react'
+import { useNavigate } from 'react-router-dom'
 
 interface ActionItemsCardProps {
   pendingCount: number
@@ -15,6 +16,7 @@ const tiles = [
 
 /** 待办事项卡：三个数字 + 统一入口，替代旧的等规格 KPI 卡阵列 */
 export function ActionItemsCard({ pendingCount, needsResumeCount, sendErrorsCount, pendingRepliesCount }: ActionItemsCardProps) {
+  const navigate = useNavigate()
   const values: Record<string, number> = {
     confirm: pendingCount,
     resume: needsResumeCount,
@@ -43,7 +45,7 @@ export function ActionItemsCard({ pendingCount, needsResumeCount, sendErrorsCoun
             <button
               key={tile.key}
               type="button"
-              onClick={() => { window.location.href = tile.to }}
+              onClick={() => navigate(tile.to)}
               className={`group flex flex-col items-start justify-between rounded-2xl border p-3 text-left transition-soft hover:-translate-y-px ${
                 hot ? 'border-warning/30 bg-warning/8' : 'border-card-border bg-surface-hover hover:border-primary/40'
               }`}
@@ -57,7 +59,7 @@ export function ActionItemsCard({ pendingCount, needsResumeCount, sendErrorsCoun
       </div>
       <button
         type="button"
-        onClick={() => { window.location.href = '/confirm' }}
+        onClick={() => navigate('/confirm')}
         className="mt-3 flex items-center justify-center gap-1 rounded-full border border-card-border py-2 text-xs font-semibold text-muted transition-soft hover:border-primary/40 hover:text-primary"
       >
         进入投递确认{pendingCount > 0 ? `（${pendingCount}）` : ''}

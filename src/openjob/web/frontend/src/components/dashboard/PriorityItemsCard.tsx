@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { useNavigate } from 'react-router-dom'
 import { ClipboardList } from 'lucide-react'
 import { PriorityJobRow } from '@/components/jobs/JobCards'
 import type { Job } from '@/hooks/useDashboard'
@@ -21,6 +22,7 @@ type PriorityRow = {
 
 /** 优先事项列表：HR 要简历 > 发送失败 > 最高分待确认，每行只有一个主操作 */
 export function PriorityItemsCard({ needsResume, sendErrors, topPending, onNotice, onRefresh }: PriorityItemsCardProps) {
+  const navigate = useNavigate()
   const [busyJobId, setBusyJobId] = useState<string | null>(null)
 
   const rows: PriorityRow[] = []
@@ -71,7 +73,7 @@ export function PriorityItemsCard({ needsResume, sendErrors, topPending, onNotic
       job,
       badge: `${job.score || '-'} 分`,
       label: '去确认',
-      onClick: () => { window.location.href = '/confirm' },
+      onClick: () => navigate('/confirm'),
     })
   }
 
@@ -84,7 +86,7 @@ export function PriorityItemsCard({ needsResume, sendErrors, topPending, onNotic
         </div>
         <button
           type="button"
-          onClick={() => { window.location.href = '/confirm' }}
+          onClick={() => navigate('/confirm')}
           className="text-xs font-semibold text-muted transition-soft hover:text-primary"
         >
           全部事项 →
