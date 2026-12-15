@@ -634,6 +634,224 @@ header:hover .spotlight { opacity: 1; }
 @keyframes vt-fade-out { to { opacity: 0; } }
 @keyframes vt-reveal { to { clip-path: circle(145% at var(--vt-x, calc(100% - 60px)) var(--vt-y, 24px)); } }
 html.no-trans *, html.no-trans *::before, html.no-trans *::after { transition: none !important; }
+
+/* ══════════════════════════════════════════════════════════════
+   v2 新增模块：安装行 / 工序详情 / 交互演示 / 界面一览 / 平台边界 / 常见问题 / 起步步骤
+   ══════════════════════════════════════════════════════════════ */
+
+/* ── 导航：锚点分组，小屏收起 ── */
+.nav-links { display: flex; align-items: center; gap: 18px; }
+.nav-links a { color: var(--muted); text-decoration: none; transition: color 150ms var(--ease); }
+.nav-links a:hover { color: var(--text); }
+.nav-gh {
+  width: 34px; height: 34px; border-radius: 50%; border: 1px solid var(--border);
+  background: var(--badge-bg); color: var(--muted);
+  display: inline-flex; align-items: center; justify-content: center;
+  transition: color 150ms var(--ease), border-color 150ms var(--ease), transform 150ms var(--ease);
+}
+.nav-gh:hover { color: var(--text); border-color: var(--line-strong); transform: scale(1.06); }
+@media (max-width: 860px) { .nav-links { display: none; } }
+
+/* ── hero：一条可复制的安装命令 ── */
+.install {
+  position: relative; margin: 26px auto 0; display: inline-flex; align-items: center; gap: 10px;
+  max-width: min(92vw, 600px);
+  border: 1px solid var(--border); border-radius: 12px; padding: 8px 8px 8px 16px;
+  background: var(--card-elev); box-shadow: var(--cell-shadow);
+  font-family: ui-monospace, "Cascadia Mono", Consolas, monospace; font-size: 13px; color: var(--text);
+  opacity: 0; animation: fade-up 700ms var(--ease) 1150ms forwards;
+}
+.install .cmd { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.install .cmd b { color: var(--primary); font-weight: 600; }
+.copy {
+  flex-shrink: 0; border: 1px solid var(--border); background: var(--bg); color: var(--muted);
+  border-radius: 8px; padding: 5px 11px; font-size: 12px; font-family: inherit; cursor: pointer;
+  transition: color 150ms var(--ease), border-color 150ms var(--ease);
+}
+.copy:hover { color: var(--text); border-color: var(--line-strong); }
+.copy.done { color: var(--primary); border-color: var(--primary-strong); }
+.hero-req {
+  position: relative; margin-top: 12px; font-size: 12px; color: var(--faint); letter-spacing: .04em;
+  opacity: 0; animation: fade-up 700ms var(--ease) 1280ms forwards;
+}
+
+/* ── 流水线：工序可点，展开「机器做什么 / 你做什么 / 产物」 ── */
+.flow-step { cursor: pointer; display: flex; flex-direction: column; transition: background-color 200ms var(--ease); }
+.flow-step:focus-visible { outline: 2px solid var(--primary); outline-offset: 3px; border-radius: 22px; }
+.flow-step[aria-selected="true"] { background-image: linear-gradient(180deg, var(--primary-soft), transparent 62%); }
+.flow-step .more {
+  display: block; margin-top: auto; padding-top: 12px; font-size: 11.5px; letter-spacing: .08em; color: var(--faint);
+  transition: color 200ms var(--ease);
+}
+.flow-step[aria-selected="true"] .more { color: var(--primary); }
+.flow-detail {
+  margin-top: 18px; border: 1px solid var(--border); border-radius: 22px;
+  background: var(--card-elev); box-shadow: var(--cell-shadow); padding: 24px 26px 26px;
+}
+.fd-panel[hidden] { display: none; }
+.fd-head { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; }
+.fd-head .no { font-family: ui-monospace, "Cascadia Mono", Consolas, monospace; font-size: 12px; color: var(--primary); font-weight: 700; letter-spacing: .1em; }
+.fd-head h3 { font-size: 19px; }
+.fd-head .tag { margin-left: auto; font-size: 12px; color: var(--faint); }
+.fd-grid { margin-top: 18px; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 22px; }
+.fd-col h4 { font-size: 11.5px; letter-spacing: .16em; color: var(--faint); font-weight: 600; font-family: ui-monospace, "Cascadia Mono", Consolas, monospace; }
+.fd-col p { margin-top: 10px; font-size: 13.5px; line-height: 1.85; color: var(--muted); }
+.fd-col p b { color: var(--text); font-weight: 600; }
+@media (max-width: 860px) {
+  .fd-grid { grid-template-columns: 1fr; gap: 16px; }
+  .fd-head .tag { margin-left: 0; width: 100%; }
+  .flow-detail { padding: 20px 18px 22px; }
+}
+
+/* ── 交互演示：一条岗位怎么过五关 ── */
+.demo { margin-top: 48px; }
+.demo-jobs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+.jobcard {
+  display: block; width: 100%; text-align: left; font: inherit; color: inherit; cursor: pointer;
+  border: 1px solid var(--border); border-radius: 16px; background: var(--card-elev);
+  box-shadow: var(--cell-shadow); padding: 14px 16px;
+  transition: border-color 160ms var(--ease), transform 160ms var(--ease), box-shadow 160ms var(--ease);
+}
+.jobcard:hover { transform: translateY(-2px); border-color: var(--line-strong); }
+.jobcard:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+.jobcard[aria-pressed="true"] { border-color: var(--primary-strong); box-shadow: 0 0 0 1px var(--primary-strong) inset, var(--cell-shadow); }
+.jobcard .jc-top { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
+.jobcard .jc-name { font-size: 14.5px; font-weight: 600; }
+.jobcard .jc-score { font-family: ui-monospace, "Cascadia Mono", Consolas, monospace; font-size: 13px; font-weight: 700; color: var(--primary); white-space: nowrap; }
+.jobcard .jc-score.out { color: var(--faint); }
+.jobcard .jc-meta { margin-top: 7px; display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: 12px; color: var(--muted); }
+.jobcard .jc-meta span { white-space: nowrap; }
+.demo-body { margin-top: 16px; display: grid; grid-template-columns: minmax(0, 1.12fr) minmax(0, 1fr); gap: 16px; align-items: start; }
+.panel { border: 1px solid var(--border); border-radius: 22px; background: var(--card-elev); box-shadow: var(--cell-shadow); padding: 22px 24px 24px; }
+.panel-h { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.panel-h .t { font-size: 11px; letter-spacing: .18em; color: var(--faint); font-family: ui-monospace, "Cascadia Mono", Consolas, monospace; white-space: nowrap; }
+.panel-h .v { font-size: 12px; color: var(--muted); text-align: right; }
+@media (max-width: 560px) { .panel-h { flex-direction: column; align-items: flex-start; gap: 6px; } .panel-h .v { text-align: left; } }
+.drow { margin-top: 16px; display: grid; gap: 14px; }
+.drow .r { display: grid; grid-template-columns: 88px minmax(0, 1fr) 62px; align-items: center; gap: 12px; font-size: 13px; }
+.drow .r .n { color: var(--text); }
+.drow .r .b { height: 6px; border-radius: 99px; background: var(--card2); overflow: hidden; }
+.drow .r .b i { display: block; height: 100%; border-radius: 99px; width: 0; background: linear-gradient(90deg, var(--bar-a), var(--bar-b)); transition: width 800ms var(--ease); }
+.drow .r .s { font-family: ui-monospace, "Cascadia Mono", Consolas, monospace; font-weight: 700; text-align: right; color: var(--text); white-space: nowrap; }
+.drow .r .s em { font-style: normal; font-weight: 400; color: var(--faint); }
+.drow .r .ev { grid-column: 1 / -1; margin-top: -6px; font-size: 12.5px; line-height: 1.75; color: var(--muted); }
+.total { margin-top: 20px; padding-top: 18px; border-top: 1px dashed var(--border); display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; }
+.total .num { font-family: ui-monospace, "Cascadia Mono", Consolas, monospace; font-size: 40px; font-weight: 700; line-height: 1; color: var(--text); }
+.total .num small { font-size: 14px; font-weight: 400; color: var(--faint); margin-left: 6px; }
+.total .thr { font-size: 12.5px; line-height: 1.75; color: var(--muted); text-align: right; }
+.cap { margin-top: 14px; border: 1px solid var(--primary-strong); border-radius: 12px; background: var(--primary-soft); padding: 10px 14px; font-size: 12.5px; line-height: 1.75; color: var(--primary); }
+.cap b { font-weight: 700; }
+.greet { margin-top: 14px; border: 1px solid var(--border); border-radius: 14px; background: var(--bg); padding: 14px 16px; font-size: 13.5px; line-height: 1.85; color: var(--text); min-height: 96px; }
+.greet .who { display: block; margin-bottom: 6px; font-size: 11.5px; letter-spacing: .08em; color: var(--faint); }
+.gates { margin-top: 16px; display: grid; gap: 8px; }
+.gate { display: flex; align-items: center; gap: 10px; padding: 8px 12px; border: 1px solid var(--border); border-radius: 12px; font-size: 12.5px; color: var(--muted); }
+.gate .dot { flex-shrink: 0; width: 16px; height: 16px; border-radius: 50%; border: 1.5px solid var(--border); display: inline-flex; align-items: center; justify-content: center; font-size: 10px; line-height: 1; color: transparent; transition: background 300ms var(--ease), border-color 300ms var(--ease), color 300ms var(--ease); }
+.gate.on { color: var(--text); }
+.gate.on .dot { background: var(--primary); border-color: var(--primary); color: #fbf8f1; }
+.gate b { font-weight: 600; }
+.acts { margin-top: 18px; display: flex; gap: 10px; }
+.act {
+  flex: 1; border-radius: 99px; padding: 11px 16px; font: inherit; font-size: 14px; font-weight: 600; cursor: pointer;
+  border: 1px solid var(--border); background: var(--bg); color: var(--text);
+  transition: transform 150ms var(--ease), border-color 150ms var(--ease), box-shadow 150ms var(--ease), color 150ms var(--ease);
+}
+.act:hover { transform: translateY(-1px); border-color: var(--line-strong); }
+.act:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+.act.primary { background: var(--primary); border-color: var(--primary); color: #fbf8f1; }
+.act.primary:hover { box-shadow: 0 8px 24px var(--cta-glow); }
+.act.done { background: transparent; color: var(--primary); border-color: var(--primary-strong); cursor: default; }
+.act.done:hover { transform: none; }
+.act:disabled { background: var(--card2); border-color: var(--border); color: var(--faint); cursor: not-allowed; transform: none; box-shadow: none; }
+.verdict { margin-top: 14px; min-height: 44px; font-size: 12.5px; line-height: 1.75; color: var(--muted); }
+.verdict b { color: var(--text); }
+@media (max-width: 860px) {
+  .demo-jobs { grid-template-columns: 1fr; }
+  .demo-body { grid-template-columns: 1fr; }
+  .panel { padding: 20px 18px 22px; }
+}
+
+/* ── 界面一览：真实截图 + 标签页 + 点开大图 ── */
+.shots { margin-top: 44px; }
+.shot-tabs { display: flex; flex-wrap: wrap; gap: 8px; }
+.shot-tab {
+  border: 1px solid var(--border); border-radius: 99px; padding: 7px 16px; font: inherit; font-size: 13px;
+  background: var(--card-elev); color: var(--muted); cursor: pointer;
+  transition: color 150ms var(--ease), border-color 150ms var(--ease), background 150ms var(--ease);
+}
+.shot-tab:hover { color: var(--text); border-color: var(--line-strong); }
+.shot-tab:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+.shot-tab[aria-selected="true"] { background: var(--text); color: var(--bg); border-color: var(--text); }
+.shot-frame { margin-top: 18px; border: 1px solid var(--border); border-radius: 22px; background: var(--card-elev); box-shadow: var(--cell-shadow); overflow: hidden; }
+.shot-frame .bar { display: flex; align-items: center; gap: 6px; padding: 10px 14px; border-bottom: 1px solid var(--border); }
+.shot-frame .bar i { width: 8px; height: 8px; border-radius: 50%; background: var(--border); }
+.shot-frame .bar span { margin-left: 6px; font-family: ui-monospace, "Cascadia Mono", Consolas, monospace; font-size: 11px; letter-spacing: .06em; color: var(--muted); }
+.shot-frame .bar button {
+  margin-left: auto; border: 1px solid var(--border); border-radius: 99px; background: var(--bg); color: var(--muted);
+  font: inherit; font-size: 11.5px; padding: 3px 11px; cursor: pointer; transition: color 150ms var(--ease), border-color 150ms var(--ease);
+}
+.shot-frame .bar button:hover { color: var(--text); border-color: var(--line-strong); }
+.shot-frame .view { display: block; width: 100%; background: var(--bg); }
+.shot-frame .view img { display: block; width: 100%; height: auto; }
+.shot-cap { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; flex-wrap: wrap; padding: 14px 18px 16px; font-size: 13px; color: var(--muted); }
+.shot-cap b { color: var(--text); font-weight: 600; }
+.shot-note { margin-top: 14px; font-size: 12px; color: var(--faint); }
+.lb { position: fixed; inset: 0; z-index: 300; display: none; align-items: center; justify-content: center; padding: 24px; background: rgba(20,12,10,.84); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); cursor: zoom-out; }
+.lb.on { display: flex; animation: lb-in 200ms var(--ease); }
+.lb img { max-width: 100%; max-height: 100%; border-radius: 14px; box-shadow: 0 24px 80px rgba(0,0,0,.5); }
+.lb .hint { position: absolute; left: 0; right: 0; bottom: 18px; text-align: center; font-size: 12px; color: rgba(240,230,222,.72); }
+@keyframes lb-in { from { opacity: 0; } to { opacity: 1; } }
+
+/* ── 平台能力边界：把「做不到什么」写清楚 ── */
+.c6 { grid-column: span 6; }
+.ptable { margin-top: 18px; width: 100%; border-collapse: collapse; font-size: 13px; }
+.ptable th, .ptable td { text-align: left; padding: 10px 12px; border-bottom: 1px solid var(--border); }
+.ptable th { font-size: 11.5px; letter-spacing: .08em; color: var(--faint); font-weight: 600; white-space: nowrap; }
+.ptable td:first-child { font-weight: 600; color: var(--text); white-space: nowrap; }
+.ptable tr:last-child td { border-bottom: 0; }
+.ptable .y { color: var(--primary); font-weight: 600; }
+.ptable .n { color: var(--faint); }
+.ptable-wrap { margin-top: 16px; overflow-x: auto; }
+
+/* ── 常见问题 ── */
+.faq { margin-top: 40px; max-width: 860px; }
+.faq-item { border-bottom: 1px solid var(--border); }
+.faq-q {
+  width: 100%; display: flex; align-items: center; justify-content: space-between; gap: 16px;
+  padding: 20px 4px; background: none; border: 0; color: var(--text); font: inherit; font-size: 16px; font-weight: 600;
+  text-align: left; cursor: pointer;
+}
+.faq-q:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; border-radius: 8px; }
+.faq-q .plus {
+  flex-shrink: 0; width: 22px; height: 22px; border-radius: 50%; border: 1px solid var(--border);
+  display: inline-flex; align-items: center; justify-content: center; font-size: 14px; line-height: 1; color: var(--muted);
+  transition: transform 250ms var(--ease), background 250ms var(--ease), border-color 250ms var(--ease), color 250ms var(--ease);
+}
+.faq-item.open .faq-q .plus { transform: rotate(45deg); background: var(--primary); border-color: var(--primary); color: #fbf8f1; }
+.faq-a { display: grid; grid-template-rows: 0fr; transition: grid-template-rows 300ms var(--ease); }
+.faq-item.open .faq-a { grid-template-rows: 1fr; }
+.faq-a > div { overflow: hidden; }
+.faq-a p { padding: 0 4px 20px; max-width: 760px; font-size: 14px; line-height: 1.9; color: var(--muted); }
+.faq-a code { font-family: ui-monospace, "Cascadia Mono", Consolas, monospace; font-size: 12.5px; color: var(--text); background: var(--card2); padding: 1px 6px; border-radius: 6px; }
+.faq-a a { color: var(--primary); }
+
+/* ── 起步：三步命令 ── */
+.steps { margin: 34px auto 0; max-width: 660px; display: grid; gap: 10px; text-align: left; }
+.step {
+  display: grid; grid-template-columns: 26px minmax(0, 1fr) auto; align-items: center; gap: 12px;
+  border: 1px solid var(--border); border-radius: 14px; background: var(--card-elev);
+  box-shadow: var(--cell-shadow); padding: 12px 14px;
+}
+.step .n { width: 24px; height: 24px; border-radius: 50%; border: 1px solid var(--border); display: inline-flex; align-items: center; justify-content: center; font-family: ui-monospace, "Cascadia Mono", Consolas, monospace; font-size: 11.5px; color: var(--primary); }
+.step code { font-family: ui-monospace, "Cascadia Mono", Consolas, monospace; font-size: 13px; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.step .note { grid-column: 2 / -1; margin-top: -4px; font-size: 12px; color: var(--faint); }
+.req-line { margin-top: 18px; font-size: 12.5px; line-height: 1.9; color: var(--muted); }
+.risk { margin: 26px auto 0; max-width: 660px; border: 1px dashed var(--border); border-radius: 14px; padding: 12px 16px; font-size: 12.5px; line-height: 1.85; color: var(--muted); text-align: left; }
+.risk b { color: var(--text); font-weight: 600; }
+
+@media (prefers-reduced-motion: reduce) {
+  .install, .hero-req { opacity: 1; animation: none; }
+  .faq-a, .drow .r .b i { transition: none; }
+}
 </style>
 </head>
 <body>
@@ -644,8 +862,16 @@ html.no-trans *, html.no-trans *::before, html.no-trans *::after { transition: n
   <div class="nav-in">
     <div class="brand"><span class="dot"></span>OPENJOB</div>
     <div class="nav-right">
-      <a href="#features">能力</a>
-      <a href="#principle">原则</a>
+      <span class="nav-links">
+        <a href="#features">流水线</a>
+        <a href="#demo">演示</a>
+        <a href="#shots">界面</a>
+        <a href="#capabilities">能力</a>
+        <a href="#faq">常见问题</a>
+      </span>
+      <a class="nav-gh" href="https://github.com/Batianxieshen1/OpenJob" target="_blank" rel="noopener noreferrer" aria-label="在 GitHub 上查看源码" title="GitHub">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2C6.48 2 2 6.58 2 12.26c0 4.53 2.87 8.37 6.84 9.73.5.09.68-.22.68-.49 0-.24-.01-.88-.01-1.72-2.78.62-3.37-1.37-3.37-1.37-.45-1.18-1.11-1.5-1.11-1.5-.91-.64.07-.63.07-.63 1 .07 1.53 1.05 1.53 1.05.9 1.57 2.34 1.12 2.91.86.09-.66.35-1.12.63-1.38-2.22-.26-4.56-1.14-4.56-5.06 0-1.12.39-2.03 1.03-2.75-.1-.26-.45-1.3.1-2.71 0 0 .84-.28 2.75 1.05a9.3 9.3 0 0 1 5 0c1.91-1.33 2.75-1.05 2.75-1.05.55 1.41.2 2.45.1 2.71.64.72 1.03 1.63 1.03 2.75 0 3.93-2.34 4.8-4.57 5.05.36.32.68.94.68 1.9 0 1.37-.01 2.47-.01 2.81 0 .27.18.59.69.49A10.27 10.27 0 0 0 22 12.26C22 6.58 17.52 2 12 2Z"/></svg>
+      </a>
       <button id="themeToggle" class="theme-toggle" aria-label="切换夜间 / 白天模式" title="切换夜间 / 白天">
         <svg class="ic-moon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.8A9 9 0 1 1 11.2 3 7 7 0 0 0 21 12.8z"/></svg>
         <svg class="ic-sun" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>
@@ -672,7 +898,7 @@ html.no-trans *, html.no-trans *::before, html.no-trans *::after { transition: n
     <div class="hcard hc-stats">
       <div class="hc-title">今日看板</div>
       <div class="hc-row"><span>新增岗位</span><b>27</b></div>
-      <div class="hc-row"><span>过线 ≥71</span><b class="hl">2</b></div>
+      <div class="hc-row"><span>过线 ≥70</span><b class="hl">2</b></div>
       <div class="hc-row"><span>待你确认</span><b>3</b></div>
       <div class="hc-note">AI 只建议 · 你拍板</div>
     </div>
@@ -685,21 +911,60 @@ html.no-trans *, html.no-trans *::before, html.no-trans *::after { transition: n
   <p class="hero-sub">OpenJob 是一台装在自己电脑里的求职工作台：自动采集与评分，把值得投的岗位整理好——而每一次接触 HR 的动作，都由你亲手按下。</p>
   <div class="hero-cta">
     <a class="cta-main" href="#start">开始使用</a>
-    <a class="cta-ghost" href="#features">看看它怎么工作</a>
+    <a class="cta-ghost" href="#demo">先看一条岗位怎么过五关</a>
   </div>
+  <div class="install">
+    <span class="cmd"><b>$</b> git clone https://github.com/Batianxieshen1/OpenJob.git</span>
+    <button class="copy" data-copy="git clone https://github.com/Batianxieshen1/OpenJob.git">复制</button>
+  </div>
+  <div class="hero-req">Python 3.10+ · Chrome 或 Edge · AI 服务（默认 DeepSeek，兼容豆包 / Anthropic / 任意 OpenAI 兼容接口）</div>
   <div class="hero-meta">采集 · 评分 · 确认 · 发送 —— 一条流水线，一个人说了算</div>
 </header>
 
 <section id="features" class="wrap">
   <div class="kicker reveal">How it works</div>
   <h2 class="reveal">一条流水线，四道工序</h2>
-  <p class="sec-sub reveal">从平台岗位到确认投递，每一步的产物都留在你自己的电脑里。</p>
-  <div class="flow">
+  <p class="sec-sub reveal">从平台岗位到确认投递，每一步的产物都留在你自己的电脑里。点任意一道工序，看这一环谁在做、留下什么。</p>
+  <div class="flow" role="tablist" aria-label="四道工序">
     <svg class="flowline" viewBox="0 0 1000 2" preserveAspectRatio="none" aria-hidden="true"><path d="M0,1 H1000" pathLength="100"/></svg>
-    <div class="flow-step reveal"><div class="no">01</div><h3>采集</h3><p>搜索流 + 推荐页双通道，关键词与城市按你的求职方向配置，每日定时自动跑。</p></div>
-    <div class="flow-step reveal d1"><div class="no">02</div><h3>评分</h3><p>AI 按五个维度打分并说明理由，说不出证据的岗位过不了线。</p></div>
-    <div class="flow-step reveal d2"><div class="no">03</div><h3>确认</h3><p>过线岗位排队等你拍板：逐条审、批量审、或按分数预览后放行。</p></div>
-    <div class="flow-step reveal d3"><div class="no">04</div><h3>发送</h3><p>四层守卫之后的招呼语才可能发出——而按下发送键的，永远是你。</p></div>
+    <div class="flow-step reveal" role="tab" tabindex="0" aria-selected="true" aria-controls="fd-1" data-step="0"><div class="no">01</div><h3>采集</h3><p>搜索流 + 推荐页双通道，关键词与城市按你的求职方向配置，每日定时自动跑。</p><span class="more">这一环在做什么 →</span></div>
+    <div class="flow-step reveal d1" role="tab" tabindex="0" aria-selected="false" aria-controls="fd-2" data-step="1"><div class="no">02</div><h3>评分</h3><p>AI 按五个维度打分并说明理由，说不出证据的岗位过不了线。</p><span class="more">这一环在做什么 →</span></div>
+    <div class="flow-step reveal d2" role="tab" tabindex="0" aria-selected="false" aria-controls="fd-3" data-step="2"><div class="no">03</div><h3>确认</h3><p>过线岗位排队等你拍板：逐条审、批量审、或按分数预览后放行。</p><span class="more">这一环在做什么 →</span></div>
+    <div class="flow-step reveal d3" role="tab" tabindex="0" aria-selected="false" aria-controls="fd-4" data-step="3"><div class="no">04</div><h3>发送</h3><p>四层守卫之后的招呼语才可能发出——而按下发送键的，永远是你。</p><span class="more">这一环在做什么 →</span></div>
+  </div>
+  <div class="flow-detail reveal">
+    <div class="fd-panel" id="fd-1" role="tabpanel">
+      <div class="fd-head"><span class="no">01</span><h3>采集</h3><span class="tag">产物：一条带来源链接的岗位记录</span></div>
+      <div class="fd-grid">
+        <div class="fd-col"><h4>机器做</h4><p>驱动你本机的 Chrome / Edge 打开平台页面，自动翻页、去重、按实习/正式岗过滤后入库；单日页面额度有硬上限，用来保护账号。</p></div>
+        <div class="fd-col"><h4>你做</h4><p>决定<b>关键词、城市、采集时间</b>与每日额度，也可以只跑一轮就停。</p></div>
+        <div class="fd-col"><h4>留痕</h4><p>每条岗位记下来源、采集时间与原始链接，存进本机 SQLite。</p></div>
+      </div>
+    </div>
+    <div class="fd-panel" id="fd-2" role="tabpanel" hidden>
+      <div class="fd-head"><span class="no">02</span><h3>评分</h3><span class="tag">产物：五维分数 + 证据 + 缺口</span></div>
+      <div class="fd-grid">
+        <div class="fd-col"><h4>机器做</h4><p>逐条按五个维度打分并写明理由；命中公司黑名单或 JD 一票否决词直接出局；没有直接证据的技能不虚高（弱迁移封顶）。</p></div>
+        <div class="fd-col"><h4>你做</h4><p>设定<b>过线阈值</b>（默认 70），决定要不要开推荐页采集。</p></div>
+        <div class="fd-col"><h4>留痕</h4><p>每条岗位的分数、证据、缺口与最终判断都留在本地，随时能回看。</p></div>
+      </div>
+    </div>
+    <div class="fd-panel" id="fd-3" role="tabpanel" hidden>
+      <div class="fd-head"><span class="no">03</span><h3>确认</h3><span class="tag">产物：一条待放行的队列条目</span></div>
+      <div class="fd-grid">
+        <div class="fd-col"><h4>机器做</h4><p>过线岗位进确认队列，按 JD 与简历生成招呼语草稿；岗位级 + 会话级 + 历史台账三重防重复。</p></div>
+        <div class="fd-col"><h4>你做</h4><p>逐条审、批量审，或按分数预览后放行；招呼语可以改到满意再发。</p></div>
+        <div class="fd-col"><h4>留痕</h4><p>改过什么、什么时候放的行都记着，能追溯到岗位与会话。</p></div>
+      </div>
+    </div>
+    <div class="fd-panel" id="fd-4" role="tabpanel" hidden>
+      <div class="fd-head"><span class="no">04</span><h3>发送</h3><span class="tag">产物：一次有记录的打招呼 / 投递</span></div>
+      <div class="fd-grid">
+        <div class="fd-col"><h4>机器做</h4><p>放行之后按节奏执行：每日上限、随机间隔、发送时间窗、模拟真人浏览节奏。</p></div>
+        <div class="fd-col"><h4>你做</h4><p>按下发送键。任何对外发送动作都必须先过你的眼睛，<b>代码层面不存在绕过路径</b>。</p></div>
+        <div class="fd-col"><h4>留痕</h4><p>发出的每一条都能回到岗位、简历版本与会话记录。</p></div>
+      </div>
+    </div>
   </div>
 </section>
 
@@ -718,7 +983,72 @@ html.no-trans *, html.no-trans *::before, html.no-trans *::after { transition: n
   </div>
 </div>
 
-<section class="wrap">
+<section id="demo" class="wrap">
+  <div class="kicker reveal">Interactive</div>
+  <h2 class="reveal">先看一条岗位怎么过五关</h2>
+  <p class="sec-sub reveal">下面是演示数据（公司名带 mock 标记）。换一条岗位，看分数怎么变、封顶怎么生效、闸门怎么等你。</p>
+  <div class="demo">
+    <div class="demo-jobs" role="group" aria-label="选择一条样例岗位">
+      <button class="jobcard reveal" aria-pressed="true" data-job="0">
+        <span class="jc-top"><span class="jc-name">数据分析（实习）</span><span class="jc-score">78 分</span></span>
+        <span class="jc-meta"><span>mock · 星海科技</span><span>15-25K</span><span>本科</span><span>HR 今日活跃</span></span>
+      </button>
+      <button class="jobcard reveal d1" aria-pressed="false" data-job="1">
+        <span class="jc-top"><span class="jc-name">AI 产品经理（实习）</span><span class="jc-score">70 分</span></span>
+        <span class="jc-meta"><span>mock · 智帆数据</span><span>20-30K</span><span>硕士优先</span><span>HR 刚刚活跃</span></span>
+      </button>
+      <button class="jobcard reveal d2" aria-pressed="false" data-job="2">
+        <span class="jc-top"><span class="jc-name">销售代表</span><span class="jc-score out">65 分 · 未过线</span></span>
+        <span class="jc-meta"><span>mock · 远航商贸</span><span>8-12K</span><span>大专</span><span>HR 3 天前活跃</span></span>
+      </button>
+    </div>
+    <div class="demo-body">
+      <div class="panel reveal">
+        <div class="panel-h"><span class="t">AI 五维评分</span><span class="v" id="demoRole"></span></div>
+        <div class="drow" id="demoDims"></div>
+        <div class="total">
+          <div class="num"><span id="demoTotal">0</span><small>/ 100</small></div>
+          <div class="thr" id="demoThr"></div>
+        </div>
+        <div class="cap" id="demoCap" hidden></div>
+      </div>
+      <div class="panel reveal d1">
+        <div class="panel-h"><span class="t">确认闸门</span><span class="v" id="demoState"></span></div>
+        <div class="greet"><span class="who">招呼语草稿</span><span id="demoGreet"></span></div>
+        <div class="gates" id="demoGates"></div>
+        <div class="acts">
+          <button class="act primary" id="demoPass" type="button">放行</button>
+          <button class="act" id="demoSkip" type="button">跳过</button>
+        </div>
+        <div class="verdict" id="demoVerdict"></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section id="shots" class="wrap">
+  <div class="kicker reveal">Screens</div>
+  <h2 class="reveal">界面一览</h2>
+  <p class="sec-sub reveal">真实工作台截图。点标签切换，点图片放大。</p>
+  <div class="shots">
+    <div class="shot-tabs reveal" role="tablist" aria-label="界面截图">
+      <button class="shot-tab" role="tab" aria-selected="true" data-shot="0" type="button">工作台</button>
+      <button class="shot-tab" role="tab" aria-selected="false" data-shot="1" type="button">岗位池</button>
+      <button class="shot-tab" role="tab" aria-selected="false" data-shot="2" type="button">投递确认</button>
+      <button class="shot-tab" role="tab" aria-selected="false" data-shot="3" type="button">市场分析</button>
+      <button class="shot-tab" role="tab" aria-selected="false" data-shot="4" type="button">简历工作台</button>
+      <button class="shot-tab" role="tab" aria-selected="false" data-shot="5" type="button">主流程</button>
+    </div>
+    <div class="shot-frame reveal d1">
+      <div class="bar"><i></i><i></i><i></i><span id="shotUrl"></span><button id="shotZoom" type="button">放大看</button></div>
+      <div class="view"><img id="shotImg" src="img/workbench-night.jpg" alt="工作台（绛夜主题）" loading="lazy"></div>
+      <div class="shot-cap"><b id="shotTitle"></b><span id="shotDesc"></span></div>
+    </div>
+    <p class="shot-note reveal">截图均为内置演示数据（公司名带 mock 标记），非真实岗位；工作台支持明暗双主题。</p>
+  </div>
+</section>
+
+<section id="capabilities" class="wrap">
   <div class="kicker reveal">Capabilities</div>
   <h2 class="reveal">为「认真找工作的人」设计的每一层</h2>
   <div class="bento">
@@ -803,10 +1133,29 @@ html.no-trans *, html.no-trans *::before, html.no-trans *::after { transition: n
       </div>
     </div>
 
+    <div class="cell c6 reveal">
+      <div class="ico">⚖</div>
+      <h3>平台能力边界：做不到的也写清楚</h3>
+      <p>「多平台」不等于所有平台都能自动投递。OpenJob 只在 BOSS 直聘上支持自动化发送，且必须人工确认；其余平台只做采集、评分与招呼语参考。</p>
+      <div class="ptable-wrap">
+        <table class="ptable">
+          <thead>
+            <tr><th>平台</th><th>岗位采集</th><th>AI 评分</th><th>招呼语生成</th><th>自动化发送</th><th>HR 回复监听</th></tr>
+          </thead>
+          <tbody>
+            <tr><td>BOSS 直聘</td><td class="y">支持</td><td class="y">支持</td><td class="y">支持</td><td class="y">支持 · 必须人工确认</td><td class="y">支持</td></tr>
+            <tr><td>智联招聘</td><td class="y">支持</td><td class="y">支持</td><td class="y">支持</td><td class="n">不支持</td><td class="n">不支持</td></tr>
+            <tr><td>前程无忧</td><td class="y">支持</td><td class="y">支持</td><td class="y">支持</td><td class="n">不支持</td><td class="n">不支持</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p>智联招聘与前程无忧只生成可参考的招呼语文本并提供原平台链接，实际投递需在原平台完成，再回工作台手动标记。</p>
+    </div>
+
   </div>
 </section>
 
-<div class="manifesto wrap">
+<div class="manifesto wrap" id="principle">
   <div class="kicker reveal">Principle</div>
   <blockquote class="slam-wrap" style="margin-top: 18px;">
     <span class="dim">AI 只建议，</span><span class="slam">你拍板。</span>
@@ -814,15 +1163,76 @@ html.no-trans *, html.no-trans *::before, html.no-trans *::after { transition: n
   <p class="who reveal">—— OpenJob 唯一一条不会妥协的铁律</p>
 </div>
 
+<section id="faq" class="wrap">
+  <div class="kicker reveal">FAQ</div>
+  <h2 class="reveal">常见问题</h2>
+  <div class="faq">
+    <div class="faq-item open reveal">
+      <button class="faq-q" type="button" aria-expanded="true"><span>会被招聘平台封号吗？</span><span class="plus">+</span></button>
+      <div class="faq-a"><div><p>工具内置保守的频率控制（每日上限、发送时间窗、随机冷却、人工确认），但自动化操作平台本身存在风险，请自行评估并控制使用强度。</p></div></div>
+    </div>
+    <div class="faq-item reveal">
+      <button class="faq-q" type="button" aria-expanded="false"><span>我的数据会上传到云端吗？</span><span class="plus">+</span></button>
+      <div class="faq-a"><div><p>不会。岗位、简历、数据库全部保存在本地 <code>data/</code> 目录；唯一的外发请求是对 AI 服务的 API 调用。</p></div></div>
+    </div>
+    <div class="faq-item reveal">
+      <button class="faq-q" type="button" aria-expanded="false"><span>为什么投递前必须人工确认？</span><span class="plus">+</span></button>
+      <div class="faq-a"><div><p>这是设计而不是限制：求职是高利害动作，每一条发给 HR 的消息都应该经过你的眼睛。代码层面不存在绕过路径。</p></div></div>
+    </div>
+    <div class="faq-item reveal">
+      <button class="faq-q" type="button" aria-expanded="false"><span>支持哪些 AI 模型？</span><span class="plus">+</span></button>
+      <div class="faq-a"><div><p>默认 DeepSeek，同时兼容豆包、Anthropic 与任意 OpenAI 兼容接口（<code>ai.service</code> / <code>ai.base_url</code> 可配）。</p></div></div>
+    </div>
+    <div class="faq-item reveal">
+      <button class="faq-q" type="button" aria-expanded="false"><span>简历底稿必须用 Word 格式吗？</span><span class="plus">+</span></button>
+      <div class="faq-a"><div><p>推荐 <code>.docx</code>（渲染器会直接复刻它的排版与样式），也支持 Markdown 与带文字层的 PDF。</p></div></div>
+    </div>
+    <div class="faq-item reveal">
+      <button class="faq-q" type="button" aria-expanded="false"><span>需要一直开着电脑吗？</span><span class="plus">+</span></button>
+      <div class="faq-a"><div><p>定时采集只在工作台与专用浏览器都保持运行时生效：到点短暂跑一轮「采集 + AI 评分」就停，不会自动投递，错过时段也不补跑。日常也可以手动跑一轮。</p></div></div>
+    </div>
+    <div class="faq-item reveal">
+      <button class="faq-q" type="button" aria-expanded="false"><span>支持哪些招聘平台？</span><span class="plus">+</span></button>
+      <div class="faq-a"><div><p>BOSS 直聘支持完整流程（采集、评分、招呼语、人工确认后发送、回复监听）；智联招聘与前程无忧只做采集、评分与招呼语参考，投递需回原平台完成。</p></div></div>
+    </div>
+  </div>
+</section>
+
 <footer id="start">
   <div class="kicker reveal">Start</div>
   <h2 class="reveal">把重复劳动交给机器，<br>把判断留给自己。</h2>
+  <div class="steps">
+    <div class="step reveal">
+      <span class="n">1</span>
+      <code>git clone https://github.com/Batianxieshen1/OpenJob.git</code>
+      <button class="copy" type="button" data-copy="git clone https://github.com/Batianxieshen1/OpenJob.git">复制</button>
+    </div>
+    <div class="step reveal d1">
+      <span class="n">2</span>
+      <code>cd OpenJob &amp;&amp; pip install -e .</code>
+      <button class="copy" type="button" data-copy="cd OpenJob && pip install -e .">复制</button>
+      <span class="note">安装依赖（Python 3.10+）</span>
+    </div>
+    <div class="step reveal d2">
+      <span class="n">3</span>
+      <code>python scripts/setup.py &amp;&amp; openjob web</code>
+      <button class="copy" type="button" data-copy="python scripts/setup.py && openjob web">复制</button>
+      <span class="note">配置向导只把 API Key 写进本地 config.yaml，随后打开 http://127.0.0.1:8686</span>
+    </div>
+  </div>
+  <p class="req-line">前置：Python 3.10+ · Chrome 或 Edge（任选其一）· 一个 AI 服务 API Key（默认 DeepSeek）</p>
   <a class="cta-main reveal" href="https://github.com/Batianxieshen1/OpenJob" target="_blank" rel="noopener noreferrer">GitHub 上看源码 →</a>
+  <div class="risk reveal"><b>风险告知：</b>自动化操作招聘平台存在账号封禁风险，请自行评估并控制使用强度，并遵守目标平台的服务条款。</div>
   <p class="foot-note">
-    OpenJob · 本地优先的求职自动化工作台 · 仅供个人求职使用，请遵守目标平台的服务条款<br>
+    OpenJob · 本地优先的求职自动化工作台 · 仅供个人求职使用<br>
     <a href="http://127.0.0.1:8686/">打开本地工作台</a>
   </p>
 </footer>
+
+<div class="lb" id="lb" role="dialog" aria-modal="true" aria-label="截图大图">
+  <img id="lbImg" src="" alt="">
+  <span class="hint">点击任意处或按 Esc 关闭</span>
+</div>
 
 <button id="toTop" aria-label="回到顶部" title="回到顶部">↑</button>
 
@@ -1178,6 +1588,287 @@ safe(function () {
     })();
   }
   setTimeout(typeLine, 1600);
+});
+
+/* ══════════════════════════════════════════════════════════
+   v2：复制 / 工序详情 / 交互演示 / 界面一览 / 常见问题
+   ══════════════════════════════════════════════════════════ */
+
+/* 复制按钮（clipboard 不可用时回退 execCommand） */
+safe(function () {
+  function fallback(text, cb) {
+    var ta = document.createElement('textarea');
+    ta.value = text; ta.setAttribute('readonly', '');
+    ta.style.position = 'fixed'; ta.style.opacity = '0';
+    document.body.appendChild(ta); ta.select();
+    try { document.execCommand('copy'); cb(); } catch (e) {}
+    ta.remove();
+  }
+  document.querySelectorAll('.copy').forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      var text = btn.getAttribute('data-copy') || '';
+      var old = btn.textContent;
+      var done = function () {
+        btn.textContent = '已复制';
+        btn.classList.add('done');
+        setTimeout(function () { btn.textContent = old; btn.classList.remove('done'); }, 1600);
+      };
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(text).then(done, function () { fallback(text, done); });
+      } else fallback(text, done);
+    });
+  });
+});
+
+/* 工序详情：点哪一环展开哪一环（方向键 / 回车可操作） */
+safe(function () {
+  var steps = Array.prototype.slice.call(document.querySelectorAll('.flow-step[role="tab"]'));
+  var panels = Array.prototype.slice.call(document.querySelectorAll('.fd-panel'));
+  if (!steps.length || !panels.length) return;
+  function select(i, focus) {
+    steps.forEach(function (s, k) {
+      s.setAttribute('aria-selected', k === i ? 'true' : 'false');
+      s.tabIndex = k === i ? 0 : -1;
+    });
+    panels.forEach(function (p, k) { p.hidden = k !== i; });
+    if (focus) steps[i].focus();
+  }
+  steps.forEach(function (s, i) {
+    s.addEventListener('click', function () { select(i); });
+    s.addEventListener('keydown', function (e) {
+      var n = steps.length;
+      if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); select(i); }
+      else if (e.key === 'ArrowRight' || e.key === 'ArrowDown') { e.preventDefault(); select((i + 1) % n, true); }
+      else if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') { e.preventDefault(); select((i - 1 + n) % n, true); }
+    });
+  });
+  select(0);
+});
+
+/* 交互演示：一条岗位怎么过五关（演示数据，非真实岗位） */
+safe(function () {
+  var GATES = [
+    { name: '事实门槛', desc: '无溯源不放行' },
+    { name: '发送前复检', desc: '二次核对' },
+    { name: '平台链接守卫', desc: '假岗位拦下' },
+    { name: '页面额度', desc: '平台风控红线' }
+  ];
+  var JOBS = [
+    {
+      role: '核心工作：用 SQL / Python 做业务指标分析与看板',
+      total: 78, pass: true, cap: '',
+      dims: [
+        { n: '职责匹配', max: 40, s: 34, ev: '两段数据分析实习覆盖了 JD 的日常职责' },
+        { n: '可迁移证据', max: 25, s: 20, ev: '做过留存与转化分析，方法可迁移' },
+        { n: '硬性要求', max: 15, s: 11, ev: '本科与 SQL 满足；缺 Hive 经验' },
+        { n: '工具与行业', max: 10, s: 5, ev: 'JD 只写「优先」的 BI 工具不计入硬缺口' },
+        { n: '实际条件', max: 10, s: 8, ev: '城市与薪资区间匹配，实习时长可满足' }
+      ],
+      greet: '您好，我做过两段数据分析实习，主要用 SQL 和 Python 做留存与转化分析。看到这个岗位要搭业务看板，这块我有相关经验，想进一步了解。'
+    },
+    {
+      role: '核心工作：Agent 产品的需求分析与评测体系',
+      total: 70, pass: true,
+      cap: '核心职责缺少直接证据（weak_core_transfer）· 原始 82 分 → 封顶 70 分',
+      dims: [
+        { n: '职责匹配', max: 40, s: 30, ev: '做过 AI 应用的需求梳理，评测体系只沾边' },
+        { n: '可迁移证据', max: 25, s: 22, ev: '指标设计与竞品分析的方法可迁移' },
+        { n: '硬性要求', max: 15, s: 13, ev: '学历与年限满足' },
+        { n: '工具与行业', max: 10, s: 9, ev: '行业与产品类型高度相关' },
+        { n: '实际条件', max: 10, s: 8, ev: '城市匹配，薪资在预期内' }
+      ],
+      greet: '您好，我做过 AI 应用的需求梳理与评测指标设计，对 Agent 产品的落地流程比较熟悉，想进一步了解这个岗位的评测体系怎么搭。'
+    },
+    {
+      role: '核心工作：陌生开发与业绩指标',
+      total: 65, pass: false,
+      cap: '岗位核心是销售获客，简历无对应证据（sales_acquisition_core）· 原始 74 分 → 封顶 65 分',
+      dims: [
+        { n: '职责匹配', max: 40, s: 26, ev: '沟通与文档能力可迁移，但无获客经历' },
+        { n: '可迁移证据', max: 25, s: 18, ev: '活动组织与外联经验部分可迁移' },
+        { n: '硬性要求', max: 15, s: 12, ev: '学历满足，无业绩指标经验' },
+        { n: '工具与行业', max: 10, s: 9, ev: '行业背景不冲突' },
+        { n: '实际条件', max: 10, s: 9, ev: '城市与薪资都合适' }
+      ],
+      greet: ''
+    }
+  ];
+
+  var cards = Array.prototype.slice.call(document.querySelectorAll('.jobcard'));
+  var elRole = document.getElementById('demoRole');
+  var elDims = document.getElementById('demoDims');
+  var elTotal = document.getElementById('demoTotal');
+  var elThr = document.getElementById('demoThr');
+  var elCap = document.getElementById('demoCap');
+  var elState = document.getElementById('demoState');
+  var elGreet = document.getElementById('demoGreet');
+  var elGates = document.getElementById('demoGates');
+  var elPass = document.getElementById('demoPass');
+  var elSkip = document.getElementById('demoSkip');
+  var elVerdict = document.getElementById('demoVerdict');
+  if (!cards.length || !elDims || !elPass || !elSkip) return;
+
+  var decisions = {};
+  var current = 0;
+  var reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  function countTo(el, to, ms) {
+    var from = parseInt(el.textContent, 10) || 0;
+    if (reduce || from === to) { el.textContent = to; return; }
+    var t0 = null;
+    (function step(ts) {
+      if (!t0) t0 = ts;
+      var k = Math.min(1, (ts - t0) / ms); k = 1 - Math.pow(1 - k, 3);
+      el.textContent = Math.round(from + (to - from) * k);
+      if (k < 1) requestAnimationFrame(step);
+    })(performance.now());
+  }
+
+  function paintDecision() {
+    var j = JOBS[current], d = decisions[current];
+    elPass.classList.remove('done'); elSkip.classList.remove('done');
+    elPass.textContent = '放行'; elSkip.textContent = '跳过';
+    if (!j.pass) {
+      elPass.disabled = true; elSkip.disabled = true;
+      elState.textContent = '未过线 · 不进队列';
+      elVerdict.innerHTML = '这条岗位<b>没有过线</b>，不会进入确认队列，也不会生成招呼语。';
+      return;
+    }
+    elPass.disabled = false; elSkip.disabled = false;
+    if (d === 'pass') {
+      elPass.classList.add('done'); elPass.textContent = '已放行 ✓';
+      elState.textContent = '已放行 · 进入发送队列';
+      elVerdict.innerHTML = '已放行：进入发送队列，按风控节奏发出（每日上限 / 随机间隔 / 时间窗）。<b>改主意可以点「跳过」。</b>';
+    } else if (d === 'skip') {
+      elSkip.classList.add('done'); elSkip.textContent = '已跳过';
+      elState.textContent = '已跳过 · 留在岗位池';
+      elVerdict.innerHTML = '已跳过：岗位留在池里，不会发出。<b>改主意可以点「放行」。</b>';
+    } else {
+      elState.textContent = '待你确认';
+      elVerdict.innerHTML = 'AI 只建议，<b>你拍板</b>。放行之前，这条招呼语不会离开本机。';
+    }
+  }
+
+  function sweepGates() {
+    if (reduce) return;
+    var gs = elGates.querySelectorAll('.gate');
+    gs.forEach(function (g, k) {
+      g.classList.remove('on');
+      setTimeout(function () { g.classList.add('on'); }, 140 + k * 170);
+    });
+  }
+
+  function render(i) {
+    current = i;
+    var j = JOBS[i];
+    cards.forEach(function (c, k) { c.setAttribute('aria-pressed', k === i ? 'true' : 'false'); });
+    elRole.textContent = j.role;
+    elDims.innerHTML = j.dims.map(function (d) {
+      return '<div class="r"><span class="n">' + d.n + '</span>' +
+             '<span class="b"><i style="width:0"></i></span>' +
+             '<span class="s">' + d.s + '<em> / ' + d.max + '</em></span>' +
+             '<span class="ev">' + d.ev + '</span></div>';
+    }).join('');
+    var bars = elDims.querySelectorAll('.b i');
+    requestAnimationFrame(function () {
+      j.dims.forEach(function (d, k) { if (bars[k]) bars[k].style.width = (d.s / d.max * 100) + '%'; });
+    });
+    countTo(elTotal, j.total, 700);
+    elThr.innerHTML = j.pass
+      ? '过线阈值 70<br><b>过线</b> · 进入确认队列'
+      : '过线阈值 70<br><b>未过线</b> · 不进确认队列';
+    if (j.cap) { elCap.hidden = false; elCap.innerHTML = '<b>封顶规则：</b>' + j.cap; }
+    else { elCap.hidden = true; elCap.innerHTML = ''; }
+    elGreet.textContent = j.greet || '（未过线，不生成招呼语）';
+    elGates.innerHTML = GATES.map(function (g) {
+      var on = j.pass;
+      return '<div class="gate' + (on ? ' on' : '') + '"><span class="dot">✓</span><span><b>' + g.name + '</b> · ' + g.desc + '</span></div>';
+    }).join('');
+    paintDecision();
+  }
+
+  cards.forEach(function (c, i) {
+    c.addEventListener('click', function () { render(i); });
+  });
+  elPass.addEventListener('click', function () {
+    decisions[current] = 'pass';
+    paintDecision();
+    sweepGates();
+  });
+  elSkip.addEventListener('click', function () {
+    decisions[current] = 'skip';
+    paintDecision();
+  });
+  render(0);
+});
+
+/* 界面一览：标签页 + 点开大图 */
+safe(function () {
+  var SHOTS = [
+    { src: 'img/workbench-night.jpg', url: '127.0.0.1:8686', title: '工作台 · 绛夜主题', desc: '今日待办、投递额度、求职流程进度，打开就能读完。' },
+    { src: 'img/job-pool.jpg', url: '127.0.0.1:8686/jobs', title: '岗位池 · 晨刊主题', desc: '采集入库的岗位按 AI 评分排序，评分理由逐条可见。' },
+    { src: 'img/confirm-queue.jpg', url: '127.0.0.1:8686/confirm', title: '投递确认 · 人工闸门', desc: 'AI 只建议，你拍板：逐条放行才可能发出。' },
+    { src: 'img/market-analysis.jpg', url: '127.0.0.1:8686/stats', title: '市场分析', desc: '每轮采集自动更新城市 / 薪资 / 学历分布与市场结论。' },
+    { src: 'img/resume-workbench.jpg', url: '127.0.0.1:8686/resume', title: '简历工作台', desc: '三步流程：底稿 → 选岗 → 按 JD 改写导出。' },
+    { src: 'img/demo-flow.gif', url: 'openjob · 主流程', title: '主流程演示', desc: '工作台 → 岗位池 → 投递确认闸门，一段动图看完。' }
+  ];
+  var tabs = Array.prototype.slice.call(document.querySelectorAll('.shot-tab'));
+  var img = document.getElementById('shotImg');
+  var url = document.getElementById('shotUrl');
+  var title = document.getElementById('shotTitle');
+  var desc = document.getElementById('shotDesc');
+  var zoom = document.getElementById('shotZoom');
+  var lb = document.getElementById('lb');
+  var lbImg = document.getElementById('lbImg');
+  if (!tabs.length || !img) return;
+
+  function show(i) {
+    var s = SHOTS[i];
+    tabs.forEach(function (t, k) { t.setAttribute('aria-selected', k === i ? 'true' : 'false'); });
+    img.src = s.src; img.alt = s.title;
+    url.textContent = s.url; title.textContent = s.title; desc.textContent = s.desc;
+  }
+  tabs.forEach(function (t, i) {
+    t.addEventListener('click', function () { show(i); });
+    t.addEventListener('keydown', function (e) {
+      var n = tabs.length;
+      if (e.key === 'ArrowRight') { e.preventDefault(); var a = (i + 1) % n; tabs[a].focus(); show(a); }
+      if (e.key === 'ArrowLeft') { e.preventDefault(); var b = (i - 1 + n) % n; tabs[b].focus(); show(b); }
+    });
+  });
+  function openLb() {
+    if (!lb || !lbImg) return;
+    lbImg.src = img.src; lbImg.alt = img.alt;
+    lb.classList.add('on');
+    document.body.style.overflow = 'hidden';
+  }
+  function closeLb() {
+    if (!lb) return;
+    lb.classList.remove('on');
+    document.body.style.overflow = '';
+  }
+  if (zoom) zoom.addEventListener('click', openLb);
+  img.addEventListener('click', openLb);
+  img.style.cursor = 'zoom-in';
+  if (lb) {
+    lb.addEventListener('click', closeLb);
+    document.addEventListener('keydown', function (e) {
+      if (e.key === 'Escape' && lb.classList.contains('on')) closeLb();
+    });
+  }
+  show(0);
+});
+
+/* 常见问题：手风琴 */
+safe(function () {
+  document.querySelectorAll('.faq-item').forEach(function (item) {
+    var q = item.querySelector('.faq-q');
+    if (!q) return;
+    q.addEventListener('click', function () {
+      var open = item.classList.toggle('open');
+      q.setAttribute('aria-expanded', open ? 'true' : 'false');
+    });
+  });
 });
 </script>
 </body>
