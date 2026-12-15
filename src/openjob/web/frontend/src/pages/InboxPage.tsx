@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
+import { EmptyState } from '@/components/ui/EmptyState'
 import { Check, CheckCheck, ClipboardCopy, Inbox, Link2, Sparkles, XCircle } from 'lucide-react'
 import { parseUtc } from "@/lib/datetime"
 import { cn } from '@/lib/utils'
@@ -202,11 +203,12 @@ export default function InboxPage() {
       {loading ? (
         <div className="flex h-40 items-center justify-center text-sm text-muted">加载中...</div>
       ) : conversations.length === 0 ? (
-        <div className="rounded-module border border-dashed border-card-border bg-card p-10 text-center">
-          <Inbox className="mx-auto h-10 w-10 text-muted-3" />
-          <p className="mt-3 text-sm text-muted">暂无待处理会话。HR 回复后，监测会在下一个周期把它带到这里。</p>
-          <Button className="mt-4" variant="secondary" size="sm" onClick={load}>刷新</Button>
-        </div>
+        <EmptyState
+          icon={Inbox}
+          title="暂无待处理会话"
+          description="HR 回复后，监测会在下一个周期把它带到这里。"
+          action={<Button variant="secondary" size="sm" onClick={load}>刷新</Button>}
+        />
       ) : (
         <section className="space-y-3">
           {/* 疑似面试邀约置顶（U-2），其余保持原序 */}

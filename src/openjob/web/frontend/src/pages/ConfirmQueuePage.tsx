@@ -2,13 +2,14 @@ import { useFlip } from "@/hooks/useFlip"
 import { AnimatedNumber } from "@/components/ui/AnimatedNumber"
 import { useEffect, useMemo, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { ChevronDown } from 'lucide-react'
+import { ChevronDown, Filter, Inbox, Send } from 'lucide-react'
 import { useDashboard, type Job } from '@/hooks/useDashboard'
 import { useDebouncedValue, EMPTY_JOB_FILTERS, hasActiveJobFilters, hasInvalidSalaryRange, filterJobs, type JobFilters } from '@/lib/jobFilters'
 import { Button } from '@/components/ui/button'
 import { JobFilterBar } from '@/components/jobs/JobFilterBar'
 import { JobActionCard, JobDetailModal, waitingDays } from '@/components/jobs/JobCards'
 import { Notice } from "@/components/ui/Notice"
+import { EmptyState } from '@/components/ui/EmptyState'
 import { cn } from '@/lib/utils'
 
 const PAGE_SIZE = 16
@@ -421,9 +422,12 @@ export default function ConfirmQueuePage() {
             </div>
           </div>
           {readyToSendJobs.length === 0 ? (
-            <div className="rounded-2xl border border-dashed border-card-border bg-surface-hover p-6 text-center text-sm text-muted">
-              暂无待发送岗位。在「待确认生成」里确认的岗位生成招呼语后会出现在这里。
-            </div>
+            <EmptyState
+              size="sm"
+              icon={Send}
+              title="暂无待发送岗位"
+              description="在「待确认生成」里确认的岗位，生成招呼语后会出现在这里。"
+            />
           ) : (
             <>
             <ul className="stagger space-y-3">
@@ -584,16 +588,30 @@ export default function ConfirmQueuePage() {
             )}
           </>
         ) : jobs.length ? (
-          <div className="rounded-2xl border border-dashed border-card-border bg-surface-hover p-5 text-center text-sm text-muted">
-            <p>没有符合当前条件的岗位</p>
-            <Button className="mt-3" variant="secondary" size="sm" onClick={() => { setFilters({ ...EMPTY_JOB_FILTERS }); setQuickFilter('all') }}>重置筛选</Button>
-          </div>
+          <EmptyState
+            size="sm"
+            icon={Filter}
+            title="没有符合当前条件的岗位"
+            action={
+              <Button variant="secondary" size="sm" onClick={() => { setFilters({ ...EMPTY_JOB_FILTERS }); setQuickFilter('all') }}>重置筛选</Button>
+            }
+          />
         ) : hasActiveJobFilters(filters) ? (
-          <div className="rounded-2xl border border-dashed border-card-border bg-surface-hover p-5 text-center text-sm text-muted">没有符合筛选条件的岗位。</div>
+          <EmptyState
+            size="sm"
+            icon={Filter}
+            title="没有符合筛选条件的岗位"
+            action={
+              <Button variant="secondary" size="sm" onClick={() => { setFilters({ ...EMPTY_JOB_FILTERS }); setQuickFilter('all') }}>重置筛选</Button>
+            }
+          />
         ) : (
-          <div className="rounded-2xl border border-dashed border-card-border bg-surface-hover p-5 text-sm text-muted">
-            暂无待确认岗位。新一轮采集评分完成后，过线岗位会出现在这里等你拍板。
-          </div>
+          <EmptyState
+            size="sm"
+            icon={Inbox}
+            title="暂无待确认岗位"
+            description="新一轮采集评分完成后，过线岗位会出现在这里等你拍板。"
+          />
         )}
       </section>
       </>

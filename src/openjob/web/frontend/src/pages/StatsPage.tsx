@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { PieChart, Pie, Cell, ResponsiveContainer, Tooltip } from 'recharts'
-import { Building2, GraduationCap, MapPin, Wallet } from 'lucide-react'
+import { Building2, GraduationCap, MapPin, Wallet, BarChart3 } from 'lucide-react'
+import { EmptyState } from '@/components/ui/EmptyState'
 import { cn } from '@/lib/utils'
 import { CompanyAvatar } from '@/components/jobs/CompanyAvatar'
 import { useIsDarkTheme } from '@/components/brand/Brand'
@@ -283,18 +284,42 @@ export default function StatsPage() {
 
   if (!stats || stats.total === 0) {
     return (
-      <div className="rise-in mx-auto max-w-[1440px]">
-        <div className="rounded-module border border-dashed border-card-border px-6 py-16 text-center">
-          <p className="text-sm text-foreground">还没有岗位数据</p>
-          <p className="mt-1 text-xs text-muted">先在工作台运行一次采集并评分，之后这里会生成市场画像。</p>
-          <button
-            type="button"
-            onClick={() => navigate('/')}
-            className="mt-4 rounded-full bg-ink px-5 py-2 text-xs font-semibold text-shell transition-soft hover:-translate-y-px"
-          >
-            去工作台运行采集
-          </button>
-        </div>
+      <div className="rise-in mx-auto max-w-[1440px] space-y-4">
+        <header className="flex flex-wrap items-end justify-between gap-3">
+          <div>
+            <h1 className="t-h1 hidden lg:block">市场分析</h1>
+            <p className="mt-1 text-[13px] text-muted">基于{SCOPE_LABELS[scope]}的市场画像，随每轮采集自动更新。</p>
+          </div>
+          <div className="flex items-center gap-1 rounded-full border border-card-border bg-card p-1" role="group" aria-label="统计范围">
+            {(Object.keys(SCOPE_LABELS) as Scope[]).map(key => (
+              <button
+                key={key}
+                type="button"
+                onClick={() => setScope(key)}
+                className={cn(
+                  'rounded-full px-3.5 py-1.5 text-xs font-semibold transition-soft',
+                  scope === key ? 'bg-ink text-shell' : 'text-muted hover:text-foreground'
+                )}
+              >
+                {SCOPE_LABELS[key]}
+              </button>
+            ))}
+          </div>
+        </header>
+        <EmptyState
+          icon={BarChart3}
+          title="还没有岗位数据"
+          description="先在工作台运行一次采集并评分，之后这里会生成市场画像。"
+          action={
+            <button
+              type="button"
+              onClick={() => navigate('/')}
+              className="rounded-full bg-ink px-5 py-2 text-xs font-semibold text-shell transition-soft hover:-translate-y-px"
+            >
+              去工作台运行采集
+            </button>
+          }
+        />
       </div>
     )
   }

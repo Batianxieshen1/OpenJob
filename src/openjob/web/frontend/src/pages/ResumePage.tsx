@@ -2,6 +2,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
+import { EmptyState } from '@/components/ui/EmptyState'
+import { CheckCircle2, FileText, History } from 'lucide-react'
 
 interface JobLite {
   id: string
@@ -413,9 +415,12 @@ export default function ResumePage() {
               </CardHeader>
               <CardContent className="space-y-1 text-xs">
                 {versions.length === 0 && (
-                  <div className="rounded-xl border border-dashed border-card-border p-3 text-xs text-muted">
-                    还没有简历版本。选择岗位后在右侧点「生成定制简历」，第一个版本会出现在这里。
-                  </div>
+                  <EmptyState
+                    size="sm"
+                    icon={History}
+                    title="还没有简历版本"
+                    description="选择岗位后在右侧点「生成定制简历」，第一个版本会出现在这里。"
+                  />
                 )}
                 {versions.map(v => (
                   <button
@@ -478,9 +483,7 @@ export default function ResumePage() {
               </div>
             </div>
             {diff.length === 0 && (
-              <div className="rounded-card border border-dashed border-card-border px-4 py-10 text-center text-sm text-muted">
-                没有待审阅的修改块。
-              </div>
+              <EmptyState size="sm" icon={CheckCircle2} title="没有待审阅的修改块" />
             )}
             {diff.map((block, index) => (
               <div
@@ -540,12 +543,12 @@ export default function ResumePage() {
       )}
 
       {selectedJobId && phase !== 'generating' && !detail && (
-        <div className="rounded-card border border-dashed border-card-border px-6 py-16 text-center">
-          <p className="text-sm text-muted">该岗位还没有定制简历。</p>
-          <Button className="mt-3" onClick={() => generate(false)}>
-            生成第一版
-          </Button>
-        </div>
+        <EmptyState
+          icon={FileText}
+          title="该岗位还没有定制简历"
+          description="AI 会按这个岗位的 JD 定向改写简历底稿，确认后导出 docx。"
+          action={<Button onClick={() => generate(false)}>生成第一版</Button>}
+        />
       )}
 
       {/* 幂等复用后允许显式重新生成 */}

@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { ClipboardList } from 'lucide-react'
+import { CheckCircle2, ClipboardList } from 'lucide-react'
+import { EmptyState } from '@/components/ui/EmptyState'
 import { PriorityJobRow } from '@/components/jobs/JobCards'
 import type { Job } from '@/hooks/useDashboard'
 
@@ -105,10 +106,12 @@ export function PriorityItemsCard({ needsResume, sendErrors, topPending, onNotic
           ))}
         </div>
       ) : (
-        <div className="rounded-2xl border border-dashed border-card-border bg-surface-hover px-5 py-8 text-center">
-          <p className="text-sm text-foreground">今天没有需要处理的事项 🎉</p>
-          <p className="mt-1 text-xs text-muted">可以运行一次采集，为明天储备新岗位。</p>
-        </div>
+        <EmptyState
+          size="sm"
+          icon={CheckCircle2}
+          title="今天没有需要处理的事项"
+          description="可以运行一次采集，为明天储备新岗位。"
+        />
       )}
     </section>
   )

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { Download, FileSpreadsheet, RefreshCw, Trash2, Upload } from 'lucide-react'
+import { Download, FileSpreadsheet, RefreshCw, SearchX, Trash2, Upload } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { EmptyState } from '@/components/ui/EmptyState'
 import { MaterialImportWizard } from '@/components/config/MaterialImportWizard'
 
 interface MaterialItem {
@@ -306,9 +307,7 @@ export function ResumeMaterials({ config, updateConfig }: {
               ))}
             </ul>
           ) : (
-            <p className="rounded-control border border-dashed border-card-border p-3 text-center text-xs text-muted">
-              没有匹配的素材。
-            </p>
+            <EmptyState size="sm" icon={SearchX} title="没有匹配的素材" />
           )}
         </div>
       )}
