@@ -385,10 +385,12 @@ export function JobActionCard({ job, selected, onToggle, onDetail, onReject, fli
         <div className="flex min-w-0 items-center gap-2.5">
           <CompanyAvatar company={job.company} logoPath={job.company_logo_path} size={38} />
           <div className="min-w-0">
-            <div className="flex flex-col gap-0.5 sm:flex-row sm:items-baseline sm:gap-1.5">
+            {/* 卡片在 lg 就变双列（每张约 430px），公司+岗位挤在一行会把公司名截成 3 个字，
+                所以堆叠的断点放到 xl；xl 以上单行仍放得下 */}
+            <div className="flex flex-col gap-0.5 xl:flex-row xl:items-baseline xl:gap-1.5">
               <span className="truncate font-semibold text-foreground">{job.company}</span>
-              <span className="hidden shrink-0 text-muted-3 sm:inline">｜</span>
-              <span className="line-clamp-2 font-semibold text-foreground sm:truncate">{job.title}</span>
+              <span className="hidden shrink-0 text-muted-3 xl:inline">｜</span>
+              <span className="line-clamp-2 font-semibold text-foreground xl:truncate">{job.title}</span>
             </div>
             <div className="mt-1 text-xs text-muted">{jobSubtitle(job)}</div>
             {(job.hr_name || job.hr_active) && (

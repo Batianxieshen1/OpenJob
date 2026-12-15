@@ -102,7 +102,7 @@ export function BaseResumes() {
                     onClick={() => setDefault(base.id)}
                     aria-label="设为默认"
                     title="设为默认"
-                    className="p-1 text-muted transition-soft hover:text-warning"
+                    className="rounded-control p-2 text-muted transition-soft hover:bg-surface-hover hover:text-warning"
                   >
                     <Star className="h-3.5 w-3.5" />
                   </button>
@@ -112,7 +112,7 @@ export function BaseResumes() {
                   onClick={() => remove(base.id)}
                   aria-label="删除底稿"
                   title="删除底稿"
-                  className="p-1 text-muted transition-soft hover:text-danger"
+                  className="rounded-control p-2 text-muted transition-soft hover:bg-surface-hover hover:text-danger"
                 >
                   <Trash2 className="h-3.5 w-3.5" />
                 </button>

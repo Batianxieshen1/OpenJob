@@ -31,7 +31,8 @@ export function EmptyState({ icon: Icon, title, description, steps, action, size
         <ol className={`flex flex-wrap items-center justify-center gap-1.5 text-[11px] text-muted ${compact ? 'mt-3' : 'mt-4'}`}>
           {steps.map((step, i) => (
             <li key={step} className="flex items-center gap-1.5">
-              {i > 0 && <span className="text-muted-3">→</span>}
+              {/* 窄屏换行时行首不能留一个孤零零的箭头，所以箭头只在 sm 以上显示 */}
+              {i > 0 && <span className="hidden text-muted-3 sm:inline">→</span>}
               <span className="rounded-full bg-card px-2.5 py-1">{step}</span>
             </li>
           ))}
