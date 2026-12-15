@@ -16,6 +16,7 @@ const pillItems = [
 const pageTitles: Record<string, string> = {
   '/stats': '市场分析',
   '/monitor': '监测执行',
+  '/inbox': '回复工作台',
   '/config': '配置',
 }
 

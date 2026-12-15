@@ -288,8 +288,8 @@ export default function ResumePage() {
     <div className="rise-in mx-auto max-w-[1440px] space-y-4">
       <header className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="hidden text-lg font-bold lg:block">简历工作台</h1>
-          <p className="text-xs text-muted">
+          <h1 className="t-h1 hidden lg:block">简历工作台</h1>
+          <p className="mt-1 text-[13px] text-muted">
             按 JD 定制简历：逐块审阅修改，确认后导出 PDF；发送永远由你手动完成。
             {baseName && <span className="ml-2 rounded bg-accent-soft px-1.5 py-0.5 text-primary">底稿：{baseName}</span>}
           </p>

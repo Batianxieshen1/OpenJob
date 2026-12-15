@@ -190,8 +190,8 @@ export default function InboxPage() {
   return (
     <div className="mx-auto max-w-[1440px] space-y-4">
       <header>
-        <h1 className="hidden text-lg font-semibold lg:block">回复工作台</h1>
-        <p className="text-xs text-muted">
+        <h1 className="t-h1 hidden lg:block">回复工作台</h1>
+        <p className="mt-1 text-[13px] text-muted">
           HR 回复聚合在这里：监测自动回流 + 未匹配会话人工关联。草稿只生成文本供你复制到平台发送——OpenJob 永远不替你自动回复。
           另有 <span className="font-semibold text-primary tabular-nums">{unresolvedReplies}</span> 条历史待确认回复在「监测执行」页。
         </p>

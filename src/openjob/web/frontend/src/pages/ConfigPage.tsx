@@ -360,8 +360,8 @@ export default function ConfigPage() {
     <div className="space-y-4 pr-4">
       <header className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h1 className="text-lg font-semibold">配置</h1>
-          <p className="text-xs text-muted">所有设置只保存在本地 config.yaml，修改后记得保存。</p>
+          <h1 className="t-h1 hidden lg:block">配置</h1>
+          <p className="mt-1 text-[13px] text-muted">所有设置只保存在本地 config.yaml，修改后记得保存。</p>
         </div>
         <Button
           variant="secondary"

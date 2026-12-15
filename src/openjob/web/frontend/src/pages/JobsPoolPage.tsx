@@ -546,8 +546,8 @@ const markManuallySent = async (job: Job) => {
     <div className="rounded-overlay border border-card-border bg-card p-5">
       <div className="mb-4 flex items-center justify-between">
         <div>
-          <h2 className="t-h1 hidden lg:block">岗位池</h2>
-          <p className="mt-1 text-sm text-muted">集中查看已采集岗位、AI 分数、状态和详情入口。</p>
+          <h1 className="t-h1 hidden lg:block">岗位池</h1>
+          <p className="mt-1 text-[13px] text-muted">集中查看已采集岗位、AI 分数、状态和详情入口。</p>
         </div>
         <div className="flex items-center gap-2">
           <Button variant="secondary" size="sm" onClick={() => { setShowRecycleBin(true); void loadRecycleBin() }}><Trash2 className="mr-1 h-4 w-4" />回收站 ({recycleJobs.length})</Button>
