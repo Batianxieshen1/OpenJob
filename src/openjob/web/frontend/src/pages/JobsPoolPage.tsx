@@ -562,18 +562,18 @@ const markManuallySent = async (job: Job) => {
         showSource
       />
       <div className="mb-4 flex flex-wrap items-center gap-x-4 gap-y-2 text-xs">
-        {/* 选择组 */}
-        <div className="flex flex-wrap items-center gap-2">
+        {/* 选择组（窄屏与「更多」同排：order 1 / 2） */}
+        <div className="order-1 flex flex-wrap items-center gap-2">
           <Button variant="secondary" size="sm" disabled={!items.length} onClick={toggleCurrentPage}>
             {allPageSelected ? '取消选择本页' : '选择本页'}
           </Button>
           <Button variant="secondary" size="sm" className="hidden sm:inline-flex" disabled={!total} onClick={() => void selectAllFiltered()}>全选筛选结果 ({total})</Button>
           {selectedIds.length > 0 && <Button variant="ghost" size="sm" onClick={() => setSelectedIds([])}>清空选择</Button>}
         </div>
-        <span key={total} className="tick-pop inline-block rounded-full border border-card-border bg-card px-3 py-2 text-muted">筛选结果 <AnimatedNumber value={total} className="font-bold text-foreground tabular-nums" /> 个 · 已过滤待放行 <AnimatedNumber value={filteredInResult} className="font-bold text-foreground tabular-nums" /> 个</span>
+        <span key={total} className="tick-pop order-3 inline-block w-full rounded-full border border-card-border bg-card px-3 py-2 text-muted sm:order-2 sm:w-auto">筛选结果 <AnimatedNumber value={total} className="font-bold text-foreground tabular-nums" /> 个 · 已过滤待放行 <AnimatedNumber value={filteredInResult} className="font-bold text-foreground tabular-nums" /> 个</span>
         {/* 放行组：唯一主行动，仅选择后出现；rise-in = 从选择行为"长出来" */}
         {selectedIds.length > 0 && (
-          <div className="rise-in flex flex-wrap items-center gap-2 rounded-xl border border-primary/30 bg-accent-soft/50 px-3 py-1.5">
+          <div className="rise-in order-4 flex w-full flex-wrap items-center gap-2 rounded-xl border border-primary/30 bg-accent-soft/50 px-3 py-1.5 sm:order-3 sm:w-auto">
             <span className="font-bold text-primary">已选 {selectedIds.length} 条</span>
             <Button size="sm" onClick={() => void bulkApproveSelected()}>放行到确认队列</Button>
             <Button size="sm" variant="secondary" disabled={!selectedIds.length} onClick={() => void deliverSelectedJobs()}>
@@ -583,12 +583,12 @@ const markManuallySent = async (job: Job) => {
           </div>
         )}
         {filteredInResult > 0 && !selectedIds.length && (
-          <Button variant="secondary" size="sm" disabled={!total} onClick={() => void openApprovePreview()}>
+          <Button variant="secondary" size="sm" className="order-4 w-full sm:order-3 sm:w-auto" disabled={!total} onClick={() => void openApprovePreview()}>
             放行筛选结果（已过滤 {filteredInResult} 个，含评分预览）
           </Button>
         )}
         {/* 更多：低频分析/输出操作。桌面展开；移动端收进“更多”菜单，避免工具栏堆成 5 行 */}
-        <div className="ml-auto flex flex-wrap items-center gap-2">
+        <div className="order-2 ml-auto flex flex-wrap items-center gap-2 sm:order-4">
           <Button variant="ghost" size="sm" className="hidden sm:inline-flex" onClick={() => void startQuickScoring()} disabled={quickScoring || !total}>
             {quickScoring ? '评分中…' : '一键 AI 评分'}
           </Button>

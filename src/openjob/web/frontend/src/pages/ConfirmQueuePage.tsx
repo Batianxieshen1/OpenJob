@@ -552,7 +552,7 @@ export default function ConfirmQueuePage() {
                 </div>
               )}
             </div>
-            <Button size="sm" className="ml-auto font-semibold transition-transform duration-200 ease-[cubic-bezier(.34,1.56,.64,1)] active:scale-[.94] active:rotate-[-1.5deg]" disabled={!actionable.length} onClick={() => confirmDeliver(actionable)}>一键投递已选 {actionable.length}</Button>
+            <Button size="sm" className="w-full font-semibold transition-transform duration-200 ease-[cubic-bezier(.34,1.56,.64,1)] active:scale-[.94] active:rotate-[-1.5deg] sm:ml-auto sm:w-auto" disabled={!actionable.length} onClick={() => confirmDeliver(actionable)}>一键投递已选 {actionable.length}</Button>
             <Button size="sm" variant="secondary" className="hidden sm:inline-flex" disabled={!actionable.length} onClick={() => confirmDeliver(actionable, false, true)}>用Boss默认招呼语直接发送 {actionable.length}</Button>
           </div>
         </div>

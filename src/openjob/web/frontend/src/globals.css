@@ -123,7 +123,10 @@ body {
   font-size: 1.5rem; line-height: 2rem; font-weight: 700; letter-spacing: .01em;
 }
 ::selection { background: rgb(var(--accent) / .22); }
-:focus-visible { outline: 2px solid rgb(var(--accent) / .55); outline-offset: 2px; border-radius: 4px; }
+/* 键盘焦点兜底：只给没有自带 ring 的裸按钮/链接补描边。
+   不要写 border-radius——那会把胶囊（rounded-full）压成 4px 方角，
+   描边也会跟着变成方框；去掉后描边自动贴合元素自身圆角。 */
+:focus-visible { outline: 2px solid rgb(var(--accent) / .55); outline-offset: 2px; }
 /* 纸纹颗粒（晨刊/绛夜共用，固定层不随滚动） */
 body::after {
   content: ""; position: fixed; inset: 0; z-index: 9999; pointer-events: none;
