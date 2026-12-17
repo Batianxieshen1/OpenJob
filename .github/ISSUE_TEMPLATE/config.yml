@@ -1,0 +1,11 @@
+blank_issues_enabled: false
+contact_links:
+  - name: 📖 产品与使用指南
+    url: https://github.com/Batianxieshen1/OpenJob/blob/main/docs/product-guide.md
+    about: 首次安装、Chrome/Edge 专用浏览器连接、素材库导入与常见故障排查
+  - name: 🛡️ 风险与使用守则
+    url: https://github.com/Batianxieshen1/OpenJob/blob/main/docs/risk-guide.md
+    about: 了解频率控制、风控边界与账号安全使用建议
+  - name: 🌐 在线互动宣传页
+    url: https://batianxieshen1.github.io/OpenJob/
+    about: 交互式体验「一条岗位如何通过五维评分与四层确认闸门」

@@ -28,10 +28,12 @@ assignees: ''
 
 - OS: [如 Windows 11 / macOS 14 / Ubuntu 22.04]
 - Python 版本: [如 3.11.5]
-- Node.js 版本: [如 22.x]
-- Chrome 版本: [如 125.x]
-- OpenJob 版本: [运行 `openjob --version`]
+- 浏览器与版本: [Chrome / Edge 版本号]
+- OpenJob 版本: [运行 `openjob --version` 或查看 Release]
 
-## 补充信息
+## 诊断与补充信息
 
-如有截图或日志，请附上。
+- [ ] 已检查监测页「系统一键体检」或运行 `openjob doctor`（如方便请粘贴脱敏结果）
+- [ ] 已确认不包含任何 API Key、Cookie、手机号、邮箱或真实简历隐私
+
+如有截图或报错日志，请附上。
