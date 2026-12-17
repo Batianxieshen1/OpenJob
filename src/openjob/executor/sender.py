@@ -575,16 +575,21 @@ def _wait_for_chat_page(
                 return {"success": True, "target_id": target_id}
         if job is not None:
             excluded = excluded_target_ids or set()
-            for candidate in get_page_targets():
+            candidates = [
+                candidate
+                for candidate in get_page_targets()
+                if str(candidate.get("targetId") or "")
+                and str(candidate.get("targetId") or "") != target_id
+                and "/web/geek/chat" in str(candidate.get("url") or "")
+            ]
+            # 优先接管新打开的匹配聊天标签页，若 BOSS 复用了已打开的聊天页则回退接管
+            ordered_candidates = sorted(
+                candidates,
+                key=lambda item: str(item.get("targetId") or "") in excluded,
+            )
+            for candidate in ordered_candidates:
                 candidate_id = str(candidate.get("targetId") or "")
-                candidate_url = str(candidate.get("url") or "")
-                if (
-                    candidate_id
-                    and candidate_id != target_id
-                    and candidate_id not in excluded
-                    and "/web/geek/chat" in candidate_url
-                    and _chat_target_matches_job(candidate_id, job)
-                ):
+                if _chat_target_matches_job(candidate_id, job):
                     return {"success": True, "target_id": candidate_id, "opened_new_tab": True}
     return {"success": False, "error": "chat_navigation_timeout"}
 
