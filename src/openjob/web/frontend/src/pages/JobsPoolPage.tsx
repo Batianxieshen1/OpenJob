@@ -14,6 +14,7 @@ import { JobsTable } from '@/components/dashboard/JobsTable'
 import { RecycleBinPanel } from '@/components/dashboard/RecycleBinPanel'
 import { ScoreJobsDialog } from '@/components/dashboard/ScoreJobsDialog'
 import { JobFilterBar } from '@/components/jobs/JobFilterBar'
+import { SavedViewsBar } from '@/components/jobs/SavedViewsBar'
 import { JobDetailModal } from '@/components/jobs/JobCards'
 import { hasInvalidSalaryRange, EMPTY_JOB_FILTERS, type JobFilters } from '@/lib/jobFilters'
 import { AlertTriangle, ChevronDown, Send, Trash2 } from 'lucide-react'
@@ -741,6 +742,14 @@ export default function JobsPoolPage() {
           <Button variant="secondary" size="sm" onClick={() => { setShowRecycleBin(true); void loadRecycleBin() }}><Trash2 className="mr-1 h-4 w-4" />回收站 ({recycleJobs.length})</Button>
         </div>
       </div>
+      <SavedViewsBar
+        filters={filters}
+        onApply={next => {
+          setFilters(next)
+          setSelectedIds([])
+        }}
+        onSaved={name => toast({ title: `已保存筛选视角「${name}」`, tone: 'success' })}
+      />
       <JobFilterBar
         filters={filters}
         onChange={setFilters}

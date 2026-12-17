@@ -264,8 +264,13 @@ export default function StatsPage() {
   const conclusions = useMemo(() => {
     if (!stats) return []
     const topCity = stats.city?.[0]
-    const topSalary = stats.salary?.[0]
-    const topSkill = stats.skill_freq?.[0]
+    // 后端 salary 按低→高薪资阶梯排序供柱状图展示，结论卡应取真实人数最多的有效区间
+    const topSalary =
+      stats.salary?.reduce<NameCount | undefined>((best, item) => {
+        if (item.name === '未标注') return best
+        if (!best || item.count > best.count) return item
+        return best
+      }, undefined) ?? stats.salary?.[0]
     const topEdu = stats.education?.[0]
     const cards = [
       { icon: Building2, label: '样本岗位', value: String(stats.total), hint: SCOPE_LABELS[scope] },

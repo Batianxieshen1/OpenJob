@@ -6,8 +6,9 @@ import { EmptyState } from '@/components/ui/EmptyState'
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog'
 import { useToast } from '@/components/ui/ToastProvider'
 import { extractApiError } from '@/lib/api'
-import { CheckCircle2, CheckCheck, FileText, History, RotateCcw } from 'lucide-react'
+import { Check, CheckCircle2, CheckCheck, Copy, FileText, History, Pencil, RotateCcw } from 'lucide-react'
 import { computeLengthBudget, computeTextDiff } from '@/lib/textDiff'
+import { reassembleResume } from '@/lib/resumeReassemble'
 import { cn } from '@/lib/utils'
 
 interface JobLite {
@@ -108,6 +109,9 @@ export default function ResumePage() {
   const [versions, setVersions] = useState<ResumeVersion[]>([])
   const [detail, setDetail] = useState<VersionDetail | null>(null)
   const [diff, setDiff] = useState<DiffBlock[]>([])
+  const [initialDiff, setInitialDiff] = useState<DiffBlock[]>([])
+  const [editingIndex, setEditingIndex] = useState<number | null>(null)
+  const [copiedPreview, setCopiedPreview] = useState(false)
   const [saving, setSaving] = useState(false)
   const [exporting, setExporting] = useState<'docx' | 'pdf' | null>(null)
   const [markingSent, setMarkingSent] = useState(false)
@@ -207,9 +211,14 @@ export default function ResumePage() {
     if (seq !== detailSeqRef.current) return
     setDetail(data)
     try {
-      setDiff(data.diff_json ? (JSON.parse(data.diff_json) as DiffBlock[]) : [])
+      const parsed = data.diff_json ? (JSON.parse(data.diff_json) as DiffBlock[]) : []
+      setDiff(parsed)
+      setInitialDiff(parsed)
+      setEditingIndex(null)
     } catch {
       setDiff([])
+      setInitialDiff([])
+      setEditingIndex(null)
     }
     if (data.base_resume_id) {
       try {
@@ -288,6 +297,18 @@ export default function ResumePage() {
   const toggleBlock = (index: number) => {
     if (isSentVersion) return
     setDiff(prev => prev.map((b, i) => (i === index ? { ...b, adopted: !b.adopted } : b)))
+  }
+
+  const updateBlockAfter = (index: number, nextAfter: string) => {
+    if (isSentVersion) return
+    setDiff(prev => prev.map((b, i) => (i === index ? { ...b, after: nextAfter, adopted: true } : b)))
+  }
+
+  const resetBlockToAi = (index: number) => {
+    if (isSentVersion) return
+    const original = initialDiff[index]
+    if (!original) return
+    setDiff(prev => prev.map((b, i) => (i === index ? { ...b, after: original.after } : b)))
   }
 
   const setAllAdopted = (adopted: boolean) => {
@@ -378,6 +399,20 @@ export default function ResumePage() {
   }, [detail])
 
   const hasDirtyDiff = detail?.diff_json ? JSON.stringify(diff) !== detail.diff_json : false
+  const livePreviewMd = useMemo(
+    () => (detail ? reassembleResume(detail.base_md, diff, detail.content_md) : ''),
+    [detail, diff],
+  )
+  const copyLivePreview = async () => {
+    if (!livePreviewMd) return
+    try {
+      await navigator.clipboard.writeText(livePreviewMd)
+      setCopiedPreview(true)
+      window.setTimeout(() => setCopiedPreview(false), 1800)
+    } catch {
+      // Clipboard unavailable
+    }
+  }
   const diffStats = useMemo(() => {
     const adoptedCount = diff.filter(b => b.adopted).length
     let netDelta = 0
@@ -691,19 +726,36 @@ export default function ResumePage() {
                         {budget.beforeLen}→{budget.afterLen} 字 · {budget.label}
                       </span>
                     </div>
-                    <label className={`flex shrink-0 items-center gap-1.5 text-muted ${isSentVersion ? 'cursor-not-allowed opacity-70' : 'cursor-pointer'}`}>
-                      <input
-                        type="checkbox"
-                        checked={block.adopted}
-                        disabled={isSentVersion}
-                        onChange={() => toggleBlock(index)}
-                        aria-label={`采纳或撤销修改块：${block.section}`}
-                        className="accent-primary"
-                      />
-                      <span className={block.adopted ? 'font-semibold text-primary' : 'text-muted'}>
-                        {block.adopted ? '已采纳' : '已撤销（保留原稿）'}
-                      </span>
-                    </label>
+                    <div className="flex shrink-0 items-center gap-2">
+                      {!isSentVersion && (
+                        <button
+                          type="button"
+                          onClick={() => setEditingIndex(prev => (prev === index ? null : index))}
+                          className={cn(
+                            'inline-flex items-center gap-1 rounded-control border px-2 py-0.5 text-[11px] font-medium transition-soft',
+                            editingIndex === index
+                              ? 'border-primary/40 bg-accent-soft text-primary'
+                              : 'border-card-border bg-surface-hover text-muted hover:border-primary/40 hover:text-primary',
+                          )}
+                        >
+                          <Pencil className="h-3 w-3" />
+                          {editingIndex === index ? '完成微调' : '微调'}
+                        </button>
+                      )}
+                      <label className={`flex shrink-0 items-center gap-1.5 text-muted ${isSentVersion ? 'cursor-not-allowed opacity-70' : 'cursor-pointer'}`}>
+                        <input
+                          type="checkbox"
+                          checked={block.adopted}
+                          disabled={isSentVersion}
+                          onChange={() => toggleBlock(index)}
+                          aria-label={`采纳或撤销修改块：${block.section}`}
+                          className="accent-primary"
+                        />
+                        <span className={block.adopted ? 'font-semibold text-primary' : 'text-muted'}>
+                          {block.adopted ? '已采纳' : '已撤销（保留原稿）'}
+                        </span>
+                      </label>
+                    </div>
                   </div>
 
                   {/* 字数预算微条 */}
@@ -721,7 +773,33 @@ export default function ResumePage() {
                     />
                   </div>
 
-                  {diffViewMode === 'inline' ? (
+                  {editingIndex === index && !isSentVersion ? (
+                    <div className="mt-2.5 space-y-2 rounded-xl border border-primary/35 bg-surface-hover/80 p-2.5">
+                      <div className="flex items-center justify-between gap-2 text-[11px]">
+                        <span className="font-medium text-primary">行内微调（右侧预览即时联动，保存后过服务端事实校验）</span>
+                        {initialDiff[index] && initialDiff[index].after !== block.after && (
+                          <button
+                            type="button"
+                            onClick={() => resetBlockToAi(index)}
+                            className="inline-flex items-center gap-1 text-muted hover:text-foreground"
+                          >
+                            <RotateCcw className="h-3 w-3" />
+                            还原 AI 改写
+                          </button>
+                        )}
+                      </div>
+                      <textarea
+                        value={block.after}
+                        onChange={e => updateBlockAfter(index, e.target.value)}
+                        rows={3}
+                        aria-label={`微调修改块：${block.section}`}
+                        className="w-full rounded-control border border-card-border bg-card p-2 text-xs leading-5 text-foreground outline-none focus:border-primary"
+                      />
+                      <p className="text-[11px] text-muted">
+                        原文对照：<span className="line-through decoration-danger/50">{block.before}</span>
+                      </p>
+                    </div>
+                  ) : diffViewMode === 'inline' ? (
                     <div className="mt-2.5 rounded-xl border border-card-border bg-surface-hover/70 p-2.5 text-[12px] leading-6 whitespace-pre-wrap">
                       {!block.adopted ? (
                         <span className="text-muted">{block.before}</span>
@@ -776,9 +854,24 @@ export default function ResumePage() {
 
           {/* 右：实时预览 */}
           <Card className="self-start">
-            <CardHeader className="flex items-center justify-between">
-              <CardTitle className="text-sm">实时预览</CardTitle>
+            <CardHeader className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <CardTitle className="text-sm">实时预览</CardTitle>
+                {hasDirtyDiff && (
+                  <span className="rounded-full bg-warning/15 px-2 py-0.5 text-[10px] font-semibold text-warning">
+                    实时合成 · 未保存
+                  </span>
+                )}
+              </div>
               <span className="flex flex-wrap items-center gap-2 text-xs">
+                <button
+                  type="button"
+                  onClick={() => void copyLivePreview()}
+                  className="inline-flex items-center gap-1 rounded-control border border-card-border bg-card px-2 py-0.5 text-[11px] text-muted transition-soft hover:text-foreground"
+                >
+                  {copiedPreview ? <Check className="h-3 w-3 text-success" /> : <Copy className="h-3 w-3" />}
+                  {copiedPreview ? '已复制' : '复制全文'}
+                </button>
                 {isExportedOrSent && (
                   <>
                     {(detail.docx_path || !detail.pdf_path) && (
@@ -794,12 +887,12 @@ export default function ResumePage() {
             </CardHeader>
             <CardContent>
               {hasDirtyDiff && (
-                <div className="mb-2.5 rounded-control border border-warning/35 bg-warning/10 px-2.5 py-1.5 text-[11px] text-warning">
-                  有未保存的采纳/撤销更改，点击「保存审阅」后预览将重新合成。
+                <div className="mb-2.5 flex items-center justify-between gap-2 rounded-control border border-warning/35 bg-warning/10 px-2.5 py-1.5 text-[11px] text-warning">
+                  <span>右侧已即时合成你的最新勾选/微调，点「保存审阅」落库并通过事实校验。</span>
                 </div>
               )}
               <pre className="max-h-[70vh] overflow-y-auto whitespace-pre-wrap rounded-control bg-surface-hover p-3 text-xs leading-5">
-                {detail.content_md || '（无内容）'}
+                {livePreviewMd || '（无内容）'}
               </pre>
             </CardContent>
           </Card>
