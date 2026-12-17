@@ -1,295 +1,323 @@
-# OpenJob — 本地优先的 AI 求职工作台
+<div align="center">
 
-[![CI](https://github.com/Batianxieshen1/OpenJob/actions/workflows/ci.yml/badge.svg)](../../actions)
-![Python](https://img.shields.io/badge/Python-3.10%2B-blue)
-![License](https://img.shields.io/badge/License-MIT-green)
-[![Release](https://img.shields.io/github/v/release/Batianxieshen1/OpenJob)](../../releases/latest)
-[![Stars](https://img.shields.io/github/stars/Batianxieshen1/OpenJob?style=social)](../../stargazers)
+# OpenJob
 
-OpenJob 是运行在你自己电脑上的 AI 求职工作台。它把“找岗位、去重、评分、改简历、准备招呼语、跟进回复”串成一条可审阅的工作流；**是否投递、发什么、何时发，始终由你确认。**
+### 本地优先的 AI 求职工作台 · AI 只建议，你拍板
 
-它面向的是希望提高求职准备效率、同时保留个人判断与账号控制权的求职者。岗位数据、简历、素材库和 API Key 默认只保存在本机，不是代投服务，也不是无人值守的海投机器人。
+把「**找岗位 → 去重评分 → 按 JD 定制简历 → 人工确认投递 → HR 回复跟进 → 求职周报复盘**」串成一条完全运行在你自己电脑上的透明工作流。
 
-## 界面一览
+[![CI](https://github.com/Batianxieshen1/OpenJob/actions/workflows/ci.yml/badge.svg)](https://github.com/Batianxieshen1/OpenJob/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/Batianxieshen1/OpenJob?color=c23a28)](https://github.com/Batianxieshen1/OpenJob/releases/latest)
+[![Python](https://img.shields.io/badge/Python-3.10%2B-3776AB?logo=python&logoColor=white)](pyproject.toml)
+[![Frontend](https://img.shields.io/badge/UI-React%20%2B%20TypeScript-61DAFB?logo=react&logoColor=black)](src/openjob/web/frontend)
+[![License](https://img.shields.io/badge/License-MIT-2ea44f)](LICENSE)
+[![Stars](https://img.shields.io/github/stars/Batianxieshen1/OpenJob?style=social)](https://github.com/Batianxieshen1/OpenJob/stargazers)
 
-**一段动图看完主流程**——工作台 → 岗位池 → 投递确认闸门（演示数据）：
+[**🌐 在线互动宣传页**](https://batianxieshen1.github.io/OpenJob/) · [**📖 产品与使用指南**](docs/product-guide.md) · [**🚀 3 分钟快速上手**](#-3-分钟快速上手) · [**🛡️ 安全与风控守则**](docs/risk-guide.md) · [**📝 更新日志**](CHANGELOG.md)
 
-![主流程演示](docs/img/demo-flow.gif)
+<br />
 
-**工作台 · 绛夜主题**——今日待办、投递额度、求职流程进度，打开就能读完：
+![OpenJob 工作台总览（绛夜主题）](docs/img/workbench-night.jpg)
 
-![工作台总览（绛夜主题，演示数据）](docs/img/workbench-night.jpg)
+<sub>支持「晨刊浅色 / 绛夜深色」双主题 · 全部数据存本机 SQLite · 支持 Chrome &amp; Microsoft Edge</sub>
 
-**岗位池 · 晨刊主题**——采集入库的岗位按 AI 评分排序，评分理由逐条可见；**投递确认 · 人工闸门**——AI 只建议，你拍板：
-
-| 岗位池（晨刊主题） | 投递确认 · 人工闸门 |
-| --- | --- |
-| ![岗位池](docs/img/job-pool.jpg) | ![投递确认](docs/img/confirm-queue.jpg) |
-
-**市场画像**——每轮采集自动更新城市/薪资/学历分布与市场结论；**简历定制**——三步流程：底稿 → 选岗 → 按 JD 改写导出：
-
-| 市场分析 | 简历工作台 |
-| --- | --- |
-| ![市场分析](docs/img/market-analysis.jpg) | ![简历工作台](docs/img/resume-workbench.jpg) |
-
-> 截图均为内置演示数据（公司名带 mock 标记），非真实岗位。支持明暗双主题；[在线预览宣传页 →](https://batianxieshen1.github.io/OpenJob/)
-
-我的求职流程被它变成了这样：
-
-> 岗位自动入库 → 打分排序 → 生成定制简历和招呼语 → 我审核放行 → 发出去 → 回复有提醒
-
-| 你遇到的摩擦 | OpenJob 的处理方式 | 最终决定者 |
-| --- | --- | --- |
-| 每天反复搜索、翻页、筛掉重复岗位 | 在专用浏览器中采集、去重、过滤并入库 | 你决定关键词、城市和采集时间 |
-| 同一份简历难以同时匹配不同 JD | 从真实底稿和 XLSX 素材库中选取证据，生成可审阅的定制版本 | 你决定采用、修改或放弃 |
-| 高分岗位积压、投递过程容易遗漏 | 工作台按评分排序，所有外发前进入确认队列 | 你逐条确认对外发送 |
-| 不想为了采集长期占用自己的电脑 | 工作台存活期间可在指定时点短暂执行“采集 + AI 评分” | 你控制是否启用与何时暂停 |
-
-新用户请先阅读 [产品与使用指南](docs/product-guide.md)。其中包含首次安装、专用浏览器（Chrome / Edge）、日常工作流、定时采集、素材库、故障排查和安全边界。
+</div>
 
 ---
 
-## 它解决我的什么问题
+## ✨ 为什么选择 OpenJob？
 
-集中找工作那段时间，我每天的时间都耗在三件事上：反复刷搜索结果、把同一份简历改来改去、挨个点"立即沟通"。这三件事全是重复劳动，但中间夹着的判断——这个岗位值不值得投、简历里该突出什么——又不能交给机器。
+集中求职时，最耗神的往往不是面试本身，而是**每天重复刷岗位、反复改同一份简历、翻聊天记录找 HR 回复**；但另一方面，无人值守的「全自动海投脚本」又极其危险——乱编简历经历、群发低匹配垃圾招呼语、触发平台封号。
 
-所以这个工具的分工是：
+OpenJob 选择了第三条路：**把所有重复劳动交给本机自动化，把每一次判断和对外发送权100% 留给你。**
 
-- **机器做重复的**：翻页采集、去重入库、逐条打分、按 JD 改简历文字、定时盯回复
-- **我做判断的**：投不投、确认每一条发出的消息、决定简历最终版本
-- **机器不许碰的**：任何对外发送动作。所有打招呼、发简历、回复 HR 都先进确认队列，我放行才发——代码层面不存在绕过路径
+| 对比维度 | 传统手动刷招聘 | 无人值守海投脚本 | **OpenJob（本地确认制工作台）** |
+| --- | --- | --- | --- |
+| **找岗与去重** | 每天人工翻页，重复刷到旧岗 | 盲目猛抓，极易触发风控 | 搜索流 + 推荐页双通道自动入库去重，带公司 Logo 与 HR 画像，单日硬上限护航 |
+| **匹配判断** | 凭眼缘看 JD，容易漏掉关键缺口 | 简单关键词匹配，海投乱撞 | **AI 五维可解释评分**（附理由/缺口 + 弱迁移封顶 + 黑名单/一票否决词） |
+| **简历定制** | 手动改 Word，排版越改越乱 | 无定制，或大模型胡编乱造 | **零虚构按 JD 逐块改写**：字符级 Diff 高亮、行内微调实时预览、排版零损伤单页 `.docx` |
+| **对外发送安全** | 慢但可控 | 自动群发，封号与社死风险极高 | **代码级不可绕过的人工确认闸门** + 四层发送守卫 + 时间窗/随机间隔风控 |
+| **投后跟进与复盘** | 聊完就忘，难统计回复率 | 发完即止，无投后闭环 | 回复工作台一站式关联/约面/Offer、**求职周报（可归档 Obsidian）**、招呼语回复率洞察 |
+| **数据与隐私** | 分散在各个招聘网站 | 常需上传简历/账号到第三方云 | **100% 本地优先**：SQLite、简历、素材库、API Key 全留在你自己的电脑 |
 
----
-
-## 功能一览
-
-### 🔍 岗位采集
-- BOSS 直聘搜索结果自动翻页采集，关键词与城市可配置；可选开启个性化推荐页采集（默认关闭，与搜索流共用去重/过滤/评分与安全额度；「最多处理候选数」限制进入详情解析的候选数，重复岗位不占用额度）
-- 推荐页采集：抓取平台推荐流，覆盖搜索漏掉的岗位
-- 定向猎捕：针对目标公司清单分批定点采集
-- 工作台运行期间可定时采集：到点后只采集并 AI 评分；错过时段、浏览器未连接或风控锁生效都会记录跳过，绝不补跑
-- 实习/正式岗识别过滤，采集阶段即可生效
-
-### 🎯 AI 评分
-- 五维评分：职责匹配 40 / 证据强度 25 / 硬性要求 15 / 工具技能 10 / 实际可行性 10
-- 弱迁移封顶：没有直接证据的技能不虚高
-- 公司黑名单与 JD 一票否决词，命中直接出局
-- 评分阶段零页面访问，纯文本分析，不占风控额度
-
-### 📄 定制简历
-- 多方向底稿：上传多份 Word 底稿（如数据分析 / AI 产品 / 新媒体），按岗位方向自动选稿
-- JD 定向改写：逐行等长换写——换动词、融入岗位关键词、调整语序
-- 排版零损伤渲染：照片、栏目标题、联系方式、版式永不改动，只替换正文文字
-- 一页硬保障：逐行字数预算管控，超长自动回退，AI 腔自动清洗，输出单页 docx
-- 编造拦截：新增事实/数字/经历自动检测，不通过则生成失败
-
-### 📬 确认式投递
-- 确认队列：所有打招呼/发送简历先入队，逐条放行
-- 招呼语定制：基于 JD 与简历生成，可编辑后发送
-- 三重防重复：岗位级 + 会话级 + 历史台账
-- 节奏控制：每日上限、随机间隔、发送时间窗、模拟浏览行为
-
-### 📡 回复监测
-- HR 回复监听：定时检查新会话，桌面通知提醒
-- 跟进管理：跟进间隔可配置（默认关闭）
-
-### 🛠️ 工程化
-- Web 工作台：岗位池 / 评分 / 简历工作台 / 投递确认 / 市场分析
-- GitHub Actions 将 Python 测试、静态检查、前端构建与关键 UI 验收作为合并门禁
-- 每日自动备份数据库与简历；明暗双主题；本地数据完全自持
+> [!TIP]
+> 如果你正在准备**春招 / 秋招 / 社招跳槽**，可以先点个右上角 **⭐ Star** 收藏，需要时 3 分钟即可在本机跑起整套工作台。
 
 ---
 
-## 🚀 快速开始
+## 📸 界面一览
 
-> 前置要求：Python 3.10+、Chrome 或 Edge 浏览器（任选其一）、一个 AI 服务 API Key（默认 DeepSeek）。Windows 用户也可以使用[桌面快捷启动器](docs/windows-launcher.md)。
+> 以下展示均为内置虚构演示数据，非真实在招岗位；你也可以直接打开 [**在线互动宣传页**](https://batianxieshen1.github.io/OpenJob/) 亲自体验「一条岗位如何通过五维评分与四层确认闸门」。
+
+**主流程一图看完**（工作台 → 岗位池 → 投递确认闸门）：
+
+![OpenJob 主流程演示](docs/img/demo-flow.gif)
+
+<table>
+  <tr>
+    <td width="50%" align="center">
+      <b>岗位池 · 快捷视角与自定义筛选视图</b><br />
+      <img src="docs/img/job-pool.jpg" alt="岗位池" />
+      <sub>内置高频场景视角，支持自定义保存筛选；公司画像、HR 活跃度与双来源徽标一目了然</sub>
+    </td>
+    <td width="50%" align="center">
+      <b>投递确认 · 宽屏双栏沉浸分拣台</b><br />
+      <img src="docs/img/confirm-queue.jpg" alt="投递确认双栏分拣" />
+      <sub>左列表 + 右吸顶完整 JD/评分依据，支持 <code>J/K/Space/A/R</code> 零弹窗键盘高速拍板</sub>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" align="center">
+      <b>定制简历 · 字符级行内 Diff 与实时预览</b><br />
+      <img src="docs/img/resume-workbench.jpg" alt="定制简历工作台" />
+      <sub>一页字数预算提醒、单块行内微调与一键还原 AI 改写，右侧所见即所得实时合成预览</sub>
+    </td>
+    <td width="50%" align="center">
+      <b>市场分析 · 城市 / 薪资 / 技能全维画像</b><br />
+      <img src="docs/img/market-analysis.jpg" alt="市场分析" />
+      <sub>随每轮采集自动更新主流薪资段、城市分布、学历门槛与高频技能词云</sub>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" align="center">
+      <b>求职周报 · 漏斗环比与 Obsidian 一键归档</b><br />
+      <img src="docs/img/weekly-report.jpg" alt="求职周报" />
+      <sub>本地数据库直出可对账周报、队列健康与待办清单，确认后一键写入 Markdown 归档</sub>
+    </td>
+    <td width="50%" align="center">
+      <b>监测执行 · 九项一键体检与 SSE 实时日志</b><br />
+      <img src="docs/img/monitor-doctor.jpg" alt="系统一键体检" />
+      <sub>可视化 <code>openjob doctor</code> 体检卡片 + 脱敏诊断包一键下载 + 任务 SSE 实时日志流</sub>
+    </td>
+  </tr>
+</table>
+
+---
+
+## 🧩 全链路核心能力
+
+### 1. 🔍 双通道智能采集与岗位池管理
+- **搜索流 + 推荐页双通道**：按关键词 × 城市自动翻页采集，可选开启 BOSS 个性化推荐页（默认关闭，重复岗位不占候选额度）；支持目标公司清单定向猎捕。
+- **公司与招聘者画像**：采集时顺路落盘公司 Logo、简介与 HR 姓名/职位/活跃状态，支持存量一键回填（`openjob company-enrich`）。
+- **定时采集（不外发、不补跑）**：工作台存活期间可按时短暂执行「采集 + AI 评分」；错过时段、浏览器断开或风控锁生效自动跳过。
+- **高效筛选体系**：内置 5 个高频场景视角，支持将任意筛选组合保存为本地自定义视图，并支持 XLSX / CSV 导出与软删除回收站。
+
+### 2. 🎯 可解释 AI 五维评分
+- **透明评分模型**：职责匹配 `40` / 可迁移证据 `25` / 硬性要求 `15` / 工具与行业 `10` / 实际可行性 `10`，每条评分都写明优势与缺口。
+- **防虚高护栏**：核心职责缺少直接证据触发**弱迁移封顶**；命中公司黑名单或 JD 一票否决词在评分前即跳过。
+- **纯文本零风控损耗**：评分阶段零页面访问，不消耗任何平台浏览额度。
+
+### 3. ⚡ 沉浸式人工确认与效率键盘流
+- **双栏沉浸分拣台**：宽屏左列表 + 右吸顶完整 JD、评分依据与招呼语编辑区，配合 **`J / K / Space / Enter / A / R`** 键盘快捷键高速审核。
+- **全站 `Ctrl+K` / `Cmd+K` 快捷指令面板**：支持页面跳转、主题切换、实时搜索岗位，一键直达周报、招呼语洞察与系统体检。
+- **全局任务进度胶囊 + SSE 实时日志**：离开工作台时自动浮现运行状态，随时弹窗查看带级别高亮与关键词过滤的实时任务日志流。
+
+### 4. 📄 零虚构 JD 定制简历与素材库
+- **多方向底稿 + 智能 Excel 素材库**：上传多份一页式 Word 底稿自动匹配方向；支持标准模板或**智能识别导入你现有的任意 Excel 素材表**（自动找表头、映射字段、预览确认）。
+- **字符级行内 Diff + 行内微调**：增删词级高亮、一页字数预算微条、支持每块直接「微调 / 还原 AI 改写」，右侧**所见即所得实时合成预览**并一键复制全文。
+- **排版零损伤 + 编造拦截**：固定区（照片 / 栏目标题 / 联系方式）白名单锁定，新增底稿与素材库之外的经历/数字会被事实护栏自动拦截。
+
+### 5. 📬 投后闭环、回复工作台与复盘洞察
+- **回复工作台一站式处理**：顶部场景筛选（全部 / 疑似面试 / 待关联 / 已关联）、未匹配会话自动预填公司名关联、可微调 AI 回复草稿（**只复制到剪贴板，绝不自动外发**）、卡片内一键标记「约面试 / 收到 Offer / HR 不合适」或直达定制简历。
+- **求职周报 & 招呼语洞察**：在市场分析页一键切换「市场画像 / 求职周报 / 招呼语洞察」，直观复盘漏斗环比、归档 Markdown / Obsidian 笔记，并按字数与结尾句式对比 HR 回复率（明示「相关 ≠ 因果」）。
+
+### 6. 🛠️ 工程级稳定性与本地安全
+- **双浏览器引擎**：原生支持 **Chrome 与 Microsoft Edge**（专用 Profile 隔离，互不覆盖日常登录态），可在工作台随时切换并检测连接。
+- **可视化系统体检**：监测页内置 `openjob doctor` 九项体检（浏览器 / AI / 配置 / 数据库完整性 / 磁盘 / 备份 / 风控锁 / 定时任务 / 公司画像）与**脱敏诊断包 `.zip`** 一键导出。
+- **纵深本地防护**：仅监听本机回环并启用 `Host / Origin` 跨站写请求校验、Windows 端口独占（`SO_EXCLUSIVEADDRUSE`）防静默冲突、每日自动 SQLite 在线备份与坏备份拒恢复保护。
+
+---
+
+## 🧠 系统架构与安全闸门
+
+```mermaid
+flowchart LR
+    A["专用浏览器 (Chrome / Edge CDP)"] -->|搜索流 / 推荐页| B["采集与去重引擎"]
+    B -->|写入本地 SQLite| C[("本地数据层 data/openjob.db")]
+    C -->|纯文本 JD + 脱敏素材| D["AI 五维评分 & JD 定制简历引擎"]
+    D -->|过线岗位 + 事实校验通过| E{{"🛑 人工确认闸门 (代码级不可绕过)"}}
+    E -->|人工放行 / 键盘拍板| F["四层守卫风控发送器"]
+    F -->|时间窗 · 每日上限 · 随机冷却| A
+    A -->|回复监测回流| G["回复工作台 & 求职周报 / 市场洞察"]
+    G --> C
+```
+
+---
+
+## 🚀 3 分钟快速上手
+
+> **环境要求**：Python `3.10+` · Google Chrome 或 Microsoft Edge（任选其一）· 一个 AI 服务 API Key（默认 DeepSeek，同时兼容豆包、Claude / Anthropic 及任意 OpenAI 兼容接口）。
 
 ```bash
-# 1. 安装依赖
+# 1. 克隆仓库并安装依赖
+git clone https://github.com/Batianxieshen1/OpenJob.git
+cd OpenJob
 pip install -e .
 
-# 2. 运行配置向导（生成 config.yaml，API Key 只写入本地）
+# 2. 运行交互式配置向导（API Key 仅保存在本地 config.yaml）
 python scripts/setup.py
 
-# 3. 启动工作台
+# 3. 启动本地 Web 工作台
 openjob web
-# 浏览器打开 http://127.0.0.1:8686
+# 浏览器访问 http://127.0.0.1:8686
 ```
 
-在工作台完成首次配置：
+### 首次运行 3 步检查
+1. **启动专用调试浏览器**（登录你的招聘平台账号，与日常浏览器 Profile 完全隔离）：
+   - **Windows 一键启动（推荐）**：直接运行 `scripts\windows\start_openjob.ps1 -Browser Auto`（也支持 `-Browser Chrome` / `-Browser Edge`，详见 [Windows 启动器指南](docs/windows-launcher.md)）。
+   - **手动命令启动**（关闭同浏览器其他窗口后运行其一）：
+     ```bash
+     chrome --remote-debugging-port=9222 --user-data-dir="%LOCALAPPDATA%\OpenJobChrome"
+     # 或
+     msedge --remote-debugging-port=9222 --user-data-dir="%LOCALAPPDATA%\OpenJobEdge"
+     ```
+2. **完成基础三项配置**：打开工作台 **配置页**（内置页内搜索框与 10 分区快捷目录），上传一页式简历底稿（推荐 `.docx`）、核对关键词与城市、测试 AI 连接。
+3. **先小步验证，再放行投递**：建议先用 1–2 个关键词跑 1 页「单独采集 + 自动评分」，在工作台检查岗位、评分理由与定制简历效果满意后，再进入 **投递确认** 拍板放行。
 
-1. **上传简历底稿**（`.docx` 一页式，可上传多份对应不同求职方向）
-2. **核对采集关键词与城市**（向导中已填，可随时改）
-3. **启动浏览器调试模式**：关闭全部 Chrome / Edge 窗口后，任选其一带调试端口启动
-   ```bash
-   chrome --remote-debugging-port=9222 --user-data-dir="%LOCALAPPDATA%\OpenJobChrome"
-   # 或
-   msedge --remote-debugging-port=9222 --user-data-dir="%LOCALAPPDATA%\OpenJobEdge"
-   ```
-   并在该浏览器中登录招聘平台。Windows 也可以直接运行 `scripts\windows\start_openjob.ps1 -Browser Auto|Chrome|Edge`。也可以在工作台 **配置 → 浏览器** 中切换允许的浏览器，并查看当前连接状态。
-4. 先以少量关键词和 1 页采集范围验证连接，再在工作台点击相应任务；岗位会经历**采集 → 评分 → 人工审核 → 确认发送**。
+<details>
+<summary><b>⚙️ 展开查看：常用配置项说明与 Excel 简历素材库导入方式</b></summary>
 
-> 第一次使用不要直接大批量投递。建议先仅执行“采集 + 自动评分”，确认岗位、评分和简历素材都符合预期后，再处理确认队列。
+#### 常用配置（`config.yaml`，支持工作台可视化编辑与页内搜索）
 
-### 日常使用节奏
-
-| 时机 | 动作 |
+| 配置项 | 说明 |
 | --- | --- |
-| 定时（可配） | 自动采集新岗位并评分入库 |
-| 早上 | 打开工作台，审核高分岗位，勾选进确认队列 |
-| 确认投递 | 逐条放行打招呼/简历发送 |
-| 白天 | HR 回复桌面通知提醒，去平台回复 |
-| 夜间 | 自动备份数据 |
+| `search.keywords / cities` | 采集关键词与目标城市 |
+| `profile.recruitment_type` | `campus`（实习/校招）/ `experienced`（正式社招）/ `both` |
+| `scoring.threshold` | AI 评分过线阈值（默认 `71`） |
+| `ai.service / api_key` | AI 服务商与密钥（支持环境变量 `DEEPSEEK_API_KEY` 等，界面一律掩码脱敏） |
+| `browser.engine` | `auto`（默认优先 Chrome）/ `chrome` / `edge` |
+| `throttle.daily_limit / send_windows` | 每日投递硬上限与允许发送时间窗 |
+| `collection_schedule.*` | 工作台存活期间定时「采集 + AI 评分」（不自动发送、不补跑） |
+| `profile.weekly_report_dir` | 求职周报归档目录（可直接指向本地 Obsidian 笔记库） |
 
-定时任务只在 OpenJob 工作台与专用浏览器（Chrome / Edge）都保持运行时生效。它到点短暂运行一轮“采集 + AI 评分”后即停止，不会自动投递、发消息、回复 HR，也不会在错过时段后补跑。
+完整注释见 [config.example.yaml](config.example.yaml)，全功能操作手册见 [产品与使用指南](docs/product-guide.md)。
 
----
+#### 📚 简历素材库（零虚构改写的数据底座）
+- **路径一（标准模板）**：在 **配置页 → 简历素材库** 下载 `.xlsx` 模板，按 `id / type / title / description` 填写真实项目、奖项与技能证据后上传。
+- **路径二（智能导入自己的 Excel）**：直接上传你已有的 `.xlsx` 整理表，系统自动识别表头行与字段映射、展示缺失行号预览，**人工二次确认后才写入正式库**；`source`、`notes` 等备注字段绝不发送给 AI。
 
-## ⚙️ 配置
-
-所有配置在 `config.yaml`（由向导生成，工作台可视化修改）。常用项：
-
-| 配置 | 说明 |
-| --- | --- |
-| `search.keywords / cities` | 采集关键词与城市 |
-| `profile.recruitment_type` | `campus` 实习 / `experienced` 正式 / `both` |
-| `scoring.threshold` | 评分阈值（默认 70），低于不进候选 |
-| `ai.service / api_key` | AI 服务商与密钥（支持环境变量 `DEEPSEEK_API_KEY` 等） |
-| `throttle.daily_limit` | 每日投递上限 |
-| `throttle.send_windows` | 允许发送的时间窗 |
-| `monitor.*` | HR 回复监听频率与上限 |
-| `collection_schedule.*` | 工作台运行期间的定时采集与自动评分（不发送、不补跑） |
-
-完整字段说明见 [config.example.yaml](config.example.yaml) 内注释。
-
-有关每个页面如何使用、如何启动专用浏览器、如何查看任务进度，以及常见的“浏览器未连接 / 采集跳过 / 配置不生效”问题，请查看 [产品与使用指南](docs/product-guide.md)。
+</details>
 
 ---
 
-## 📚 简历素材库
+## ⚖️ 平台能力边界（做不到的也写清楚）
 
-定制简历的内容可以引用你维护的 **XLSX 素材库**（经历/奖项/学生工作/项目/技能佐证），让 AI 改写有据可依、杜绝虚构。两条路径：
+OpenJob 的「多平台」不等于所有平台都能一键自动投递，各平台支持边界公开透明：
 
-**路径一：标准模板**（新用户推荐）
-
-1. **配置页 → 下载模板**（`.xlsx`，只有一个「素材库」工作表）
-2. 按列填写真实素材：`id`（稳定唯一）、`type`、`title`、`description`（必填），其余选填
-3. **上传**后系统自动校验并生成带哈希的本地索引
-
-**路径二：智能导入自己的 Excel**（已有表格直接用）
-
-1. **配置页 →「导入自己的 Excel（智能识别）」**
-2. 系统自动扫描：定位表头行（支持表头不在第一行）、按中文别名推测字段映射、按 Sheet 名/类别列推断素材类型
-3. **检查映射与预览**：确认每个原始列对应的字段；低置信度映射会标注；缺标题/缺描述的行会显示真实 Excel 行号和原因
-4. **确认导入**：二次确认后替换正式素材库（确认前不会替换；非法导入同样不会破坏旧库）
-
-注意：
-
-- `title` 和 `description` 是最终必需字段，缺失的行会被标记，需排除或补齐后导入
-- 旧版 `.xls` 暂不支持，请先转换为 `.xlsx`
-- 资料只保存在本机 `data/` 目录，确认前不会替换正式库；`source`、`notes` 不发送给 AI
-- 你主动排除的行不会进入简历优化；确认后的素材会参与 JD 匹配和简历优化
+| 平台 | 岗位采集 | AI 五维评分 | 招呼语生成 | 人工确认后自动化发送 | HR 回复监听 |
+| --- | :---: | :---: | :---: | :---: | :---: |
+| **BOSS 直聘** | ✅ 支持 | ✅ 支持 | ✅ 支持 | ✅ 支持（必须人工确认） | ✅ 支持 |
+| **智联招聘** | ✅ 支持 | ✅ 支持 | ✅ 支持 | ❌ 不支持（提供原链手动投） | ❌ 不支持 |
+| **前程无忧** | ✅ 支持 | ✅ 支持 | ✅ 支持 | ❌ 不支持（提供原链手动投） | ❌ 不支持 |
 
 ---
 
-## 平台能力边界
+## 🔒 安全、隐私与风控铁律
 
-OpenJob 的“多平台”不等于所有平台都可以一键自动投递。每个平台的能力如下：
+> [!IMPORTANT]
+> **请在使用前阅读安全边界与 [风控守则](docs/risk-guide.md)。**
 
-| 平台 | 岗位采集 | AI 评分 | 招呼语生成 | 自动化发送 | HR 回复监听 |
-| --- | --- | --- | --- | --- | --- |
-| BOSS 直聘 | 支持 | 支持 | 支持 | 支持，且必须人工确认 | 支持 |
-| 智联招聘 | 支持 | 支持 | 支持 | 不支持 | 不支持 |
-| 前程无忧 | 支持 | 支持 | 支持 | 不支持 | 不支持 |
-
-对智联招聘和前程无忧，OpenJob 只会生成可参考的招呼语文本，并提供原平台链接；实际投递需在原平台完成，再在工作台中手动标记。所有平台的任何对外发送动作都不能绕过人工确认。
-
-## 🔒 安全与风控
-
-**这是本项目最重要的部分，请务必阅读。**
-
-- **人工确认铁律**：打招呼、发送简历、回复 HR，任何对外发送动作都必须人工确认。代码层面不存在绕过路径。
-- **平台风控保护**：单日页面访问硬上限、风险信号随机冷却、投递冷却窗口、模拟真人浏览节奏。参数保守设置，宁可慢不可封。
-- **数据本地自持**：岗位数据、简历、数据库全部存本地 `data/` 目录（已在 `.gitignore`），不上传任何服务器。
-- **密钥安全**：API Key 只写入本地 `config.yaml`（已被 `.gitignore` 排除），支持环境变量注入，接口展示一律脱敏掩码。
-- **风险告知**：自动化操作招聘平台存在账号封禁风险，请自行评估并控制使用强度。详细守则见 [docs/risk-guide.md](docs/risk-guide.md)。
+- **人工确认铁律**：打招呼、发定制简历、回复 HR，任何对外发送动作都必须经人工确认，代码层面不存在自动绕过路径；回复工作台草稿严格「只复制、不自动发」。
+- **四层发送守卫**：事实来源门槛 → 发送前二次复检 → 平台链接合法性校验 → 单日页面额度与风控冷却锁，宁可慢、绝不激进。
+- **数据完全本地自持**：SQLite 数据库、简历、素材库、运行日志均保存在本地 `data/`（已列入 `.gitignore`），零云端同步；脱敏诊断包默认剔除一切密钥、联系方式与个人文件。
+- **本地服务安全**：默认仅监听 `127.0.0.1`，内置本地 `Host` 与跨站写请求 `Origin/Referer` 防护，阻止恶意网页跨站触发本地接口。
+- **风险告知**：自动化操作招聘平台存在账号风控或封禁风险，请自行评估、控制每日强度并遵守目标平台服务条款。
 
 ---
 
-## 🏗️ 项目结构
+## 🏗️ 项目架构与质量保障
 
-```
+<details>
+<summary><b>📂 展开查看：模块化目录结构与本地测试命令</b></summary>
+
+```text
 OpenJob/
 ├── src/openjob/
-│   ├── collection/        # 平台采集（BOSS/智联/51job）与岗位模型
-│   ├── ai/                # 评分、招呼语、简历引擎（JD 解析→改写→校验→渲染）
-│   ├── executor/          # 投递执行与确认队列
-│   ├── browser/           # CDP 浏览器自动化运行时
-│   ├── web/               # 工作台服务器与前端
-│   ├── db.py              # SQLite 存储层
-│   └── notify.py          # 桌面通知
-├── scripts/               # setup.py 配置向导、采集辅助脚本
-├── tests/                 # Python 自动化测试
-├── docs/                  # 风控守则等文档
-├── config.example.yaml    # 配置模板（复制为 config.yaml）
-└── SKILL.md / CLAUDE.md   # AI 编码助手集成说明
+│   ├── collection/           # 多平台采集（BOSS / 智联 / 51job）、推荐页与公司画像
+│   ├── ai/                   # 五维评分、招呼语生成、事实护栏、JD 定制简历引擎
+│   ├── executor/             # 确认式投递执行器与风控节流
+│   ├── browser/              # Chrome / Edge CDP 自动化运行时与诊断
+│   ├── web/
+│   │   ├── server.py         # Bottle 入口、后台任务引擎、本地安全与 Gzip 中间件
+│   │   ├── security.py       # 本机 Host / Origin 跨站防护
+│   │   ├── routes/           # 7 大领域路由模块：config / diagnostics / inbox / jobs / resume / stats / workbench
+│   │   └── frontend/         # React 18 + Vite + TypeScript + Tailwind + 零依赖 node:test 单测
+│   ├── db.py                 # SQLite 存储层（schema 版本号 + 在线备份 + 迁移保护）
+│   ├── diagnostics.py        # openjob doctor 九项系统体检与脱敏诊断包
+│   └── weekly_report.py      # 求职周报聚合与 Markdown 渲染归档
+├── scripts/                  # setup.py 配置向导、Windows 一键启动器
+├── tests/                    # Python 自动化测试与端到端冒烟测试
+├── landing/                  # GitHub Pages 互动宣传页
+└── docs/                     # 产品指南、风控守则、架构契约与规划归档
 ```
+
+#### 运行全套自动化验证
+```bash
+# Python 后端测试与静态检查
+python -m pytest -q
+ruff check --select E9,F63,F7,F82 src/
+
+# 前端单元测试（零新增依赖 node:test + esbuild）与生产构建
+cd src/openjob/web/frontend
+npm test && npm run build
+```
+
+</details>
+
+- **持续集成门禁（GitHub Actions）**：每次提交自动执行 Python 3.11 / 3.12 测试与覆盖率门禁、`ruff` 静态检查、前端 `tsc` + 单元测试 + Vite 构建，以及 **32 项多视口（360–1280px）浅/深色无头浏览器 UI 验收**。
 
 ---
 
-## 🧠 工作原理
+## 🗺️ Roadmap
 
-OpenJob 由四个组件构成，全部跑在本机：
-
-1. **采集器**：通过 Chrome DevTools Protocol 驱动 Chrome / Edge 打开平台页面，解析岗位入库；单日页面额度硬上限保护账号
-2. **AI 管线**：岗位 JD → 五维评分 → 方向选稿 → 逐段等长改写 → 汇总校验（编造检测 / 结构校验 / 字数预算）
-3. **渲染器**：把改写后的文字写回 Word 底稿——固定区（照片/标题/联系方式）白名单保护，正文槽位写入，不增删任何结构
-4. **确认队列**：所有发送动作落地为队列条目，人工放行后经浏览器执行，全程按风控节奏
-
-## 🧪 测试
-
-```bash
-python -m pytest -q                 # 全量 Python 测试
-python -m pytest tests/test_resume_engine.py -q   # 仅简历引擎
-cd src/openjob/web/frontend && npm ci && npm run build  # 前端构建
-```
+- [x] **双通道采集与公司画像**：BOSS 搜索流 + 推荐页双来源留档、公司 Logo/简介与 HR 画像
+- [x] **投后闭环与回复工作台**：HR 回复自动回流、场景筛选、人工关联、可编辑草稿与约面/Offer 终态流转
+- [x] **沉浸式高效审阅**：确认队列宽屏双栏键盘分拣、`Ctrl+K` 快捷指令、简历字符级行内 Diff + 微调实时预览
+- [x] **复盘洞察与自诊断**：市场画像、求职周报（支持 Obsidian 归档）、招呼语风格对比、可视化九项系统体检与 SSE 实时日志
+- [x] **双浏览器与工程模块化**：支持 Chrome / Edge 切换，后端 101 条路由彻底按 7 大领域模块解耦
+- [ ] **定时预生成定制简历**：为高分过线岗位自动在本地预生成可审阅的定制简历草稿
+- [ ] **面试复盘笔记联动**：面试阶段岗位关联面经记录与准备清单，无缝归档至本地知识库
+- [ ] **评分权重自适应参考**：结合真实「投递 → 回复 → 约面」转化数据，给出五维评分权重调优建议
 
 ---
 
 ## ❓ 常见问题
 
-**Q: 会被招聘平台封号吗？**
-工具内置保守的频率控制（每日上限 / 时间窗 / 随机冷却 / 人工确认），但自动化操作平台本身存在风险，请自行评估使用强度，详见[风控守则](docs/risk-guide.md)。
+<details>
+<summary><b>会被招聘平台封号吗？</b></summary>
 
-**Q: 支持哪些 AI 模型？**
-默认 DeepSeek，同时兼容豆包、Anthropic 与任意 OpenAI 兼容接口（`ai.service` / `ai.base_url` 可配）。
+OpenJob 内置保守的风控节奏（单日页面硬上限、发送时间窗、随机冷却、随机休息日与人工逐条确认），但任何浏览器自动化操作都存在平台风控风险，请自行评估并控制使用强度，详见 [风控守则](docs/risk-guide.md)。
+</details>
 
-**Q: 简历底稿必须用 Word 格式吗？**
-推荐 `.docx`（渲染器直接复刻其排版与样式），也支持 Markdown 与带文字层的 PDF。
+<details>
+<summary><b>支持哪些 AI 模型？费用高吗？</b></summary>
 
-**Q: 我的数据会上传到云端吗？**
-不会。岗位、简历、数据库全部保存在本地 `data/` 目录；唯一的外发请求是对 AI 服务的 API 调用。
+默认支持 DeepSeek，同时兼容豆包 / 火山方舟、Claude / Anthropic 及任意 OpenAI 兼容接口（`ai.service` / `ai.base_url` 可配）。工作台首页自带「AI 用量环」，实时统计每日调用次数、Token 消耗与估算费用，清晰透明。
+</details>
 
-**Q: 为什么投递前必须人工确认？**
-这是设计而非限制：求职是高利害动作，每一条发给 HR 的消息都应该经过你的眼睛。
+<details>
+<summary><b>我的简历和 API Key 会上传到云端吗？</b></summary>
 
-## 🗺️ Roadmap
+不会。岗位、简历、素材库、SQLite 数据库与配置全部保存在本地目录；唯一外发请求是你自己配置的 AI 模型 API 调用，且发送给 AI 的简历/素材上下文会自动剔除电话、邮箱与私有备注。
+</details>
 
-- [ ] 投后状态回流：已读/回复/约面状态写回岗位池
-- [ ] 回复工作台：HR 消息聚合视图与快捷回复
-- [ ] 转化漏斗分析：投递→回复→面试转化率统计，评分权重校准
-- [ ] 每晚预生成：定时为过线岗位预生成定制简历
+<details>
+<summary><b>为什么投递前必须人工确认？能改成全自动海投吗？</b></summary>
 
----
-
-## 🤝 贡献
-
-欢迎 Issue 与 PR，见 [CONTRIBUTING.md](CONTRIBUTING.md)。平台选择器失效请使用 [selector_broken 模板](.github/ISSUE_TEMPLATE/selector_broken.md)。
-
-## 📄 License
-
-[MIT](LICENSE) © OpenJob Contributors
+不能——这是有意坚持的产品底线而非技术限制。求职是高利害动作，每一条发给 HR 的消息都应经过你的眼睛，代码层面不提供绕过人工确认的开关。
+</details>
 
 ---
 
-> 更多作品与札记 → **[蓝纸 · 造物与札记](https://batianxieshen1.github.io/blog/)**
+## 🤝 参与贡献 & 支持项目
+
+- 欢迎提交 Issue 与 PR，详见 [CONTRIBUTING.md](CONTRIBUTING.md)；若遇到招聘平台改版导致选择器失效，欢迎使用 [selector_broken 模板](.github/ISSUE_TEMPLATE/selector_broken.md) 反馈。
+- 如果 OpenJob 帮你省下了每天刷岗位、改简历的时间，欢迎点击右上角 **⭐ Star** 支持一下，也欢迎分享给正在找工作的朋友！
+
+---
+
+<div align="center">
+
+**[MIT License](LICENSE)** © OpenJob Contributors · 更多作品与札记 → **[蓝纸 · 造物与札记](https://batianxieshen1.github.io/blog/)**
+
+</div>
