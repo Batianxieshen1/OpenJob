@@ -1,5 +1,5 @@
-import { useState } from 'react'
-import { NavLink } from 'react-router-dom'
+import { useEffect, useState } from 'react'
+import { NavLink, useLocation } from 'react-router-dom'
 import { BarChart3, BriefcaseBusiness, ClipboardCheck, FileText, Inbox, LayoutDashboard, MoreHorizontal, Radar, Settings } from 'lucide-react'
 import { cn } from '@/lib/utils'
 
@@ -21,14 +21,34 @@ const moreItems = [
 /** 移动端底部导航（<lg 生效；桌面由左侧图标栏承担） */
 export function BottomNav() {
   const [moreOpen, setMoreOpen] = useState(false)
-  const moreActive = moreItems.some(item => window.location.pathname.startsWith(item.to))
+  const location = useLocation()
+  const moreActive = moreItems.some(item => location.pathname.startsWith(item.to))
+
+  useEffect(() => {
+    setMoreOpen(false)
+  }, [location.pathname])
+
+  useEffect(() => {
+    if (!moreOpen) return
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setMoreOpen(false)
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [moreOpen])
 
   return (
     <>
       {moreOpen && (
-        <div className="overlay-in veil fixed inset-0 z-40 backdrop-blur-sm lg:hidden" onMouseDown={() => setMoreOpen(false)}>
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="更多页面导航"
+          className="overlay-in veil fixed inset-0 z-[60] backdrop-blur-sm lg:hidden"
+          onMouseDown={() => setMoreOpen(false)}
+        >
           <div
-            className="pop-in absolute inset-x-0 bottom-0 rounded-t-3xl border-t border-card-border bg-card p-5 pb-[calc(1.5rem+env(safe-area-inset-bottom))] shadow-2xl"
+            className="pop-in absolute inset-x-0 bottom-[calc(58px+env(safe-area-inset-bottom))] mx-3 rounded-3xl border border-card-border bg-card p-5 shadow-2xl"
             onMouseDown={event => event.stopPropagation()}
           >
             <div className="mx-auto mb-3 h-1 w-10 rounded-full bg-card-border" aria-hidden />
@@ -47,7 +67,7 @@ export function BottomNav() {
                     )
                   }
                 >
-                  <item.icon className="h-5 w-5" strokeWidth={1.9} />
+                  <item.icon className="h-5 w-5" strokeWidth={1.9} aria-hidden="true" />
                   {item.label}
                 </NavLink>
               ))}

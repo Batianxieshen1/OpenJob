@@ -175,27 +175,26 @@ body::after {
   transition-timing-function: var(--ease-product);
 }
 
-/* 页面/抽屉进入：to 不声明 transform，动画结束后元素回到无 transform 态，
-   避免残留 transform 使后代 position:fixed 浮层（弹窗）包含块错位 */
+/* 页面/抽屉进入：仅使用 GPU 合成属性（opacity + transform）+ backwards，
+   避免 filter: blur → none 离散跳变闪烁，也不残留 containing block 困住后代 position:fixed */
 @keyframes rise-in {
   from {
     opacity: 0;
-    transform: translateY(8px);
-    filter: blur(6px);
+    transform: translateY(6px);
   }
   to {
     opacity: 1;
-    filter: blur(0);
+    transform: translateY(0);
   }
 }
 .rise-in {
-  animation: rise-in var(--dur-base) var(--ease-product) both;
+  animation: rise-in var(--dur-base) var(--ease-product) backwards;
 }
 
 /* 列表交错入场（首屏一次性）：指数衰减间隔，前紧后松——
    固定间隔是 onetake 拒绝的"节拍器"节奏 */
 .stagger > * {
-  animation: rise-in var(--dur-base) var(--ease-product) both;
+  animation: rise-in var(--dur-base) var(--ease-product) backwards;
 }
 .stagger > *:nth-child(1) { animation-delay: 0ms; }
 .stagger > *:nth-child(2) { animation-delay: 40ms; }
@@ -379,6 +378,9 @@ body::after {
 .expand-wrap > div {
   overflow: hidden;
   min-height: 0;
+}
+.expand-wrap[data-open='true'] > div {
+  overflow: visible;
 }
 
 /* 滚动浮现：进入视口下沿 55% 处完成（Chrome 115+ scroll-driven，
@@ -691,5 +693,75 @@ html.dark .press-head::after { opacity: .28; }
 }
 .table-scroll::-webkit-scrollbar-thumb:hover {
   background: rgb(var(--text-3));
+}
+
+/* ── 无障碍跳转链接（仅键盘聚焦时显现） ── */
+.skip-link {
+  position: fixed;
+  top: 0.75rem;
+  left: 0.75rem;
+  z-index: 300;
+  padding: 0.5rem 0.9rem;
+  border-radius: 999px;
+  background: rgb(var(--ink));
+  color: rgb(var(--shell));
+  font-size: 0.8125rem;
+  font-weight: 600;
+  box-shadow: var(--shadow-pop);
+}
+.skip-link:not(:focus-visible):not(:active) {
+  position: absolute !important;
+  clip-path: inset(50%) !important;
+  overflow: hidden !important;
+  width: 1px !important;
+  height: 1px !important;
+  margin: -1px !important;
+  padding: 0 !important;
+  border: 0 !important;
+  white-space: nowrap !important;
+}
+
+/* ── 原生 <dialog> 模态弹窗：Top Layer + 纯 CSS 阻止背后页面滚动 ── */
+dialog.oj-dialog {
+  margin: auto;
+  padding: 0;
+  max-height: calc(100dvh - 2rem);
+  overflow: visible;
+}
+dialog.oj-dialog:modal {
+  overscroll-behavior: contain;
+}
+dialog.oj-dialog::backdrop {
+  background: rgba(21, 13, 11, 0.55);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  overflow: hidden;
+  overscroll-behavior: contain;
+}
+
+/* ── 全局 Toast Top-Layer 容器（popover="manual" + allow-discrete 独立声明） ── */
+.oj-toast-region {
+  position: fixed;
+  inset: 1rem 1rem auto auto;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  overflow: visible;
+  z-index: 200;
+  transition: opacity var(--dur-fast) var(--ease-product), display var(--dur-fast) var(--ease-product);
+  transition-behavior: allow-discrete;
+}
+@media (min-width: 640px) {
+  .oj-toast-region {
+    inset: 1.5rem 1.5rem auto auto;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .oj-toast-region,
+  .oj-toast-card {
+    animation: none !important;
+    transition: none !important;
+  }
 }
 

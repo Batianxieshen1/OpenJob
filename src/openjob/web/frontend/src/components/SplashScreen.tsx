@@ -1,21 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
 
-const SEEN_KEY = 'openjob-splash-seen'
-
-function shouldPlay(): boolean {
-  if (typeof window === 'undefined') return false
-  if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return false
-  try {
-    // 本地日（非 UTC）：与 App.tsx 的门控保持同一口径
-    const today = new Date().toLocaleDateString('sv-SE')
-    if (localStorage.getItem(SEEN_KEY) === today) return false
-    localStorage.setItem(SEEN_KEY, today)
-    return true
-  } catch {
-    return false
-  }
-}
-
 /** 流动极光背景（暗黑科技版）：低饱和深色团 + 上浮微光尘埃。
  *  小 canvas 渲染 + CSS 大模糊——深邃而非艳丽，零粒子装饰。 */
 function useAuroraCanvas(enabled: boolean) {
@@ -89,21 +73,33 @@ function useAuroraCanvas(enabled: boolean) {
 export function SplashScreen({ onDone }: { onDone: () => void }) {
   const [leaving, setLeaving] = useState(false)
   const auroraRef = useAuroraCanvas(true)
+  const onDoneRef = useRef(onDone)
+  onDoneRef.current = onDone
 
   useEffect(() => {
+    let finished = false
+    const finish = () => {
+      if (finished) return
+      finished = true
+      onDoneRef.current()
+    }
+    let skipTimer: number | null = null
     const t1 = window.setTimeout(() => setLeaving(true), 1250)
-    const t2 = window.setTimeout(onDone, 1750)
+    const t2 = window.setTimeout(finish, 1750)
     const skip = () => {
+      window.clearTimeout(t1)
+      window.clearTimeout(t2)
       setLeaving(true)
-      window.setTimeout(onDone, 320)
+      skipTimer = window.setTimeout(finish, 320)
     }
     window.addEventListener('pointerdown', skip, { once: true })
     return () => {
       window.clearTimeout(t1)
       window.clearTimeout(t2)
+      if (skipTimer !== null) window.clearTimeout(skipTimer)
       window.removeEventListener('pointerdown', skip)
     }
-  }, [onDone])
+  }, [])
 
   return (
     <div

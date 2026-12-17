@@ -4,14 +4,14 @@ import { useEffect, useRef, useState } from 'react'
  *  opacity 先行由 CSS 处理；这里只做数值 tween。尊重 prefers-reduced-motion。 */
 export function useCountUp(value: number, duration = 400): number {
   const [display, setDisplay] = useState(value)
-  const fromRef = useRef(value)
+  const currentRef = useRef(value)
   const rafRef = useRef(0)
 
   useEffect(() => {
-    const from = fromRef.current
+    const from = currentRef.current
     if (from === value) return
     if (typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
-      fromRef.current = value
+      currentRef.current = value
       setDisplay(value)
       return
     }
@@ -19,11 +19,11 @@ export function useCountUp(value: number, duration = 400): number {
     const tick = (now: number) => {
       const t = Math.min(1, (now - start) / duration)
       const eased = 1 - Math.pow(1 - t, 3)
-      setDisplay(Math.round(from + (value - from) * eased))
+      const next = Math.round(from + (value - from) * eased)
+      currentRef.current = next
+      setDisplay(next)
       if (t < 1) {
         rafRef.current = requestAnimationFrame(tick)
-      } else {
-        fromRef.current = value
       }
     }
     rafRef.current = requestAnimationFrame(tick)

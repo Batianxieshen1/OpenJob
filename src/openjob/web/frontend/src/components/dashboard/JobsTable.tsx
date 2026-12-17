@@ -1,7 +1,7 @@
 import { Fragment, useEffect, useState } from 'react'
 import { Card, CardHeader, CardTitle, CardContent } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
-import { CheckCircle2, ChevronDown, ChevronUp, ExternalLink, Trash2 } from 'lucide-react'
+import { CheckCircle2, ChevronDown, ChevronUp, ExternalLink, Eye, Trash2 } from 'lucide-react'
 import { getStatusLabel } from '@/lib/status'
 import { cn } from '@/lib/utils'
 import { CompanyAvatar } from '@/components/jobs/CompanyAvatar'
@@ -132,7 +132,7 @@ export function JobsTable({ refreshKey,
   const [expanded, setExpanded] = useState<string | null>(null)
   const [pageInput, setPageInput] = useState(String(page + 1))
   const totalPages = Math.ceil(total / pageSize)
-  const hasActions = Boolean(onSoftDelete || onMarkManuallySent)
+  const hasActions = Boolean(onSoftDelete || onMarkManuallySent || onApprove || onDetail)
 
   useEffect(() => {
     setPageInput(String(page + 1))
@@ -315,7 +315,7 @@ export function JobsTable({ refreshKey,
                 {hasActions && <th className="min-w-[200px] px-3 py-3 text-center font-semibold">操作</th>}
               </tr>
             </thead>
-            <tbody key={refreshKey} className="stagger">
+            <tbody key={refreshKey}>
               {jobs.map(job => {
                 const isExpanded = expanded === job.id
                 const isExternalPlatform = job.source_platform === 'zhilian' || job.source_platform === '51job'
@@ -329,8 +329,17 @@ export function JobsTable({ refreshKey,
                 return (
                   <Fragment key={job.id}>
                     <tr
-                      className="cursor-pointer border-b border-card-border bg-card transition-colors hover:bg-surface-hover"
+                      tabIndex={0}
+                      aria-expanded={isExpanded}
+                      className="cursor-pointer border-b border-card-border bg-card transition-colors hover:bg-surface-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary/50"
                       onClick={() => setExpanded(isExpanded ? null : job.id)}
+                      onKeyDown={event => {
+                        if (event.target !== event.currentTarget) return
+                        if (event.key === 'Enter' || event.key === ' ') {
+                          event.preventDefault()
+                          setExpanded(isExpanded ? null : job.id)
+                        }
+                      }}
                     >
                       <td className="px-3 py-3 text-center align-middle" onClick={event => event.stopPropagation()}>
                         <input
@@ -391,6 +400,16 @@ export function JobsTable({ refreshKey,
                       {hasActions && (
                         <td className="px-3 py-3 align-middle" onClick={event => event.stopPropagation()}>
                           <div className="flex flex-wrap items-center justify-center gap-1.5">
+                            {onDetail && (
+                              <button
+                                type="button"
+                                onClick={() => onDetail(job)}
+                                aria-label={`查看 ${job.company} ${job.title} 详情`}
+                                className="inline-flex items-center gap-1 rounded-lg border border-card-border bg-card px-2 py-1.5 text-[11px] font-semibold text-foreground transition-soft hover:border-primary/40 hover:bg-accent-soft hover:text-primary"
+                              >
+                                <Eye className="h-3.5 w-3.5" />详情
+                              </button>
+                            )}
                             {isExternalPlatform && externalUrl && (
                               <a href={externalUrl} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 rounded-lg border border-card-border px-2 py-1.5 text-[11px] font-semibold text-primary hover:bg-accent-soft">
                                 <ExternalLink className="h-3.5 w-3.5" />打开平台
@@ -426,8 +445,8 @@ export function JobsTable({ refreshKey,
                       )}
                     </tr>
                     {/* 展开行始终渲染：grid-rows 0fr↔1fr 高度过渡（N1），
-                        收起时 aria-hidden 防止屏幕阅读器读到隐藏内容 */}
-                    <tr aria-hidden={!isExpanded} className="border-b border-card-border bg-surface-hover">
+                        收起时去掉 border-b 避免与上一行叠出双像素灰线 */}
+                    <tr aria-hidden={!isExpanded} className={isExpanded ? 'border-b border-card-border bg-surface-hover' : 'bg-surface-hover'}>
                       <td colSpan={columnCount} className="p-0">
                         <div className="expand-wrap" data-open={isExpanded}>
                           <div className="overflow-hidden">

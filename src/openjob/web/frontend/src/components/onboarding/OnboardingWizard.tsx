@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
+import { useNavigate } from 'react-router-dom'
 import type { ChangeEvent } from 'react'
 import {
   AlertTriangle,
@@ -155,6 +156,7 @@ export function OnboardingWizard({
   open: boolean
   onClose: (completed: boolean) => void
 }) {
+  const navigate = useNavigate()
   const [step, setStep] = useState(0)
   const [config, setConfig] = useState<any>(null)
   const [loading, setLoading] = useState(true)
@@ -240,11 +242,11 @@ export function OnboardingWizard({
   useEffect(() => {
     if (!open) return
     const onKey = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') onClose(false)
+      if (event.key === 'Escape' && !starting && !busy) onClose(false)
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [open, onClose])
+  }, [open, onClose, starting, busy])
 
   const current = STEPS[step]
 
@@ -536,7 +538,7 @@ export function OnboardingWizard({
         /* 本地标记已在 markComplete 内写入，配置写盘失败不阻塞进入工作台 */
       }
       onClose(true)
-      window.location.assign('/')
+      navigate('/')
     } catch (err) {
       setError(err instanceof Error ? err.message : '启动采集失败')
       setStarting(false)
@@ -549,7 +551,7 @@ export function OnboardingWizard({
     try {
       await markComplete()
       onClose(true)
-      window.location.assign('/')
+      navigate('/')
     } catch (err) {
       setError(err instanceof Error ? err.message : '保存设置失败')
       setBusy(false)
@@ -607,9 +609,10 @@ export function OnboardingWizard({
                   <li key={item.key}>
                     <button
                       type="button"
+                      disabled={index > 0 && !riskAccepted}
                       onClick={() => setStep(index)}
                       className={cn(
-                        'flex w-full items-center gap-2.5 rounded-xl px-2.5 py-2 text-left transition-colors',
+                        'flex w-full items-center gap-2.5 rounded-xl px-2.5 py-2 text-left transition-colors disabled:cursor-not-allowed disabled:opacity-45',
                         active ? 'bg-card text-foreground shadow-sm' : 'text-muted hover:bg-card/60 hover:text-foreground',
                       )}
                     >

@@ -10,8 +10,8 @@ interface ActionItemsCardProps {
 
 const tiles = [
   { key: 'confirm', label: '待确认投递', to: '/confirm', icon: Inbox },
-  { key: 'resume', label: 'HR 要简历', to: '/monitor', icon: FileWarning },
-  { key: 'errors', label: '发送失败', to: '/jobs', icon: Send },
+  { key: 'resume', label: 'HR 要简历', to: '/monitor?tab=resume', icon: FileWarning },
+  { key: 'errors', label: '发送失败', to: '/jobs?status=error', icon: Send },
 ] as const
 
 /** 待办事项卡：三个数字 + 统一入口，替代旧的等规格 KPI 卡阵列 */

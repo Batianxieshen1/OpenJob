@@ -10,7 +10,8 @@ interface SliderProps {
 }
 
 export function Slider({ value, onChange, min = 0, max = 100, step = 1, className }: SliderProps) {
-  const pct = ((value - min) / (max - min)) * 100
+  const safeSpan = max - min || 1
+  const pct = Math.min(100, Math.max(0, ((value - min) / safeSpan) * 100))
 
   return (
     <div className={cn('relative flex items-center', className)}>
@@ -23,10 +24,10 @@ export function Slider({ value, onChange, min = 0, max = 100, step = 1, classNam
         onChange={e => onChange(Number(e.target.value))}
         className="w-full h-2 rounded-full appearance-none cursor-pointer [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:w-4 [&::-webkit-slider-thumb]:h-4 [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:bg-primary [&::-webkit-slider-thumb]:cursor-pointer"
         style={{
-          background: `linear-gradient(to right, var(--accent) 0%, var(--accent) ${pct}%, var(--border) ${pct}%, var(--border) 100%)`
+          background: `linear-gradient(to right, rgb(var(--accent)) 0%, rgb(var(--accent)) ${pct}%, rgb(var(--border-c)) ${pct}%, rgb(var(--border-c)) 100%)`
         }}
       />
-      <span className="ml-3 text-sm font-bold text-foreground min-w-[3ch] text-right">{value}</span>
+      <span className="ml-3 text-sm font-bold text-foreground min-w-[3ch] text-right tabular-nums">{value}</span>
     </div>
   )
 }

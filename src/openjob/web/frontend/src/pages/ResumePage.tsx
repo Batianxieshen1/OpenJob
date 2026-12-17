@@ -1,8 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useNavigate, useSearchParams } from 'react-router-dom'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { EmptyState } from '@/components/ui/EmptyState'
+import { ConfirmDialog } from '@/components/ui/ConfirmDialog'
+import { useToast } from '@/components/ui/ToastProvider'
+import { extractApiError } from '@/lib/api'
 import { CheckCircle2, FileText, History } from 'lucide-react'
 
 interface JobLite {
@@ -39,8 +42,21 @@ interface ResumeVersion {
   version: number
   status: string
   pdf_path: string | null
+  docx_path?: string | null
   risk_flags_json: string | null
   error: string | null
+}
+
+const RESUME_STATUS_LABELS: Record<string, string> = {
+  draft: '草稿',
+  review: '审阅态',
+  exported: '已导出',
+  sent: '已发送',
+  failed: '生成失败',
+}
+
+function resumeStatusLabel(status?: string | null) {
+  return (status && RESUME_STATUS_LABELS[status]) || status || '审阅态'
 }
 
 interface MaterialSnapshot {
@@ -73,12 +89,14 @@ async function postJson(url: string, body?: unknown) {
     body: body === undefined ? undefined : JSON.stringify(body),
   })
   const data = await res.json().catch(() => ({}))
-  if (!res.ok) throw new Error(data.error || `请求失败（${res.status}）`)
+  if (!res.ok) throw new Error(extractApiError(data, `请求失败（${res.status}）`))
   return data
 }
 
 export default function ResumePage() {
   const navigate = useNavigate()
+  const [searchParams] = useSearchParams()
+  const { toast } = useToast()
   const [jobs, setJobs] = useState<JobLite[]>([])
   const [jobsLoading, setJobsLoading] = useState(true)
   const [selectedJobId, setSelectedJobId] = useState('')
@@ -89,38 +107,47 @@ export default function ResumePage() {
   const [detail, setDetail] = useState<VersionDetail | null>(null)
   const [diff, setDiff] = useState<DiffBlock[]>([])
   const [saving, setSaving] = useState(false)
-  const [exporting, setExporting] = useState(false)
+  const [exporting, setExporting] = useState<'docx' | 'pdf' | null>(null)
+  const [markingSent, setMarkingSent] = useState(false)
+  const [confirmRegenOpen, setConfirmRegenOpen] = useState(false)
   const [baseName, setBaseName] = useState('')
 
-  const loadJobs = useCallback(async () => {
+  const requestedJob = searchParams.get('job')
+
+  const loadJobs = useCallback(async (directJobId?: string | null) => {
     setJobsLoading(true)
     try {
-      const requestedJob = new URLSearchParams(window.location.search).get('job')
-      const res = await fetch('/api/jobs?limit=100')
-      const data = await res.json()
-      let list: JobLite[] = data.items || []
+      const res = await fetch('/api/jobs?limit=100', { cache: 'no-store' })
+      const data = await res.json().catch(() => null)
+      if (!res.ok) throw new Error(extractApiError(data, `加载岗位列表失败（HTTP ${res.status}）`))
+      let list: JobLite[] = Array.isArray(data) ? data : (Array.isArray(data?.items) ? data.items : [])
       // 有简历版本的岗位永远置顶（不受前 100 限制）
       try {
-        const versionsRes = await fetch('/api/resume/jobs-with-versions')
-        const versionsData = await versionsRes.json()
-        const withVersions: JobLite[] = (versionsData.jobs || []).map((j: { id: string; title: string; company: string }) => ({
-          id: j.id,
-          title: j.title,
-          company: j.company,
-        }))
-        list = [...withVersions, ...list.filter(j => !withVersions.some(w => w.id === j.id))]
-      } catch {}
+        const versionsRes = await fetch('/api/resume/jobs-with-versions', { cache: 'no-store' })
+        if (versionsRes.ok) {
+          const versionsData = await versionsRes.json().catch(() => null)
+          const withVersions: JobLite[] = (versionsData?.jobs || []).map((j: { id: string; title: string; company: string }) => ({
+            id: j.id,
+            title: j.title,
+            company: j.company,
+          }))
+          list = [...withVersions, ...list.filter(j => !withVersions.some(w => w.id === j.id))]
+        }
+      } catch {
+        // 置顶列表非关键，失败时仍展示主列表
+      }
       // 直达岗位不在列表时，单独拉取并置顶显示
-      if (requestedJob && !list.some(j => j.id === requestedJob)) {
-        const detailRes = await fetch(`/api/jobs/${requestedJob}`)
+      if (directJobId && !list.some(j => j.id === directJobId)) {
+        const detailRes = await fetch(`/api/jobs/${encodeURIComponent(directJobId)}`, { cache: 'no-store' })
         if (detailRes.ok) {
-          const detailJob = await detailRes.json()
-          list = [detailJob, ...list]
+          const detailJob = await detailRes.json().catch(() => null)
+          if (detailJob?.id) list = [detailJob, ...list]
         }
       }
       setJobs(list)
-    } catch {
+    } catch (e) {
       setJobs([])
+      setError(e instanceof Error ? e.message : '加载岗位列表失败')
     } finally {
       setJobsLoading(false)
     }
@@ -130,58 +157,76 @@ export default function ResumePage() {
   const detailSeqRef = useRef(0)
 
   const loadVersions = useCallback(async (jobId: string) => {
-    if (!jobId) return
+    if (!jobId) return undefined
     const seq = ++versionsSeqRef.current
-    const res = await fetch(`/api/resume/${jobId}/versions`)
-    const data = await res.json()
-    if (seq !== versionsSeqRef.current) return undefined
-    setVersions(data.versions || [])
-    if ((data.versions || []).length > 0) {
-      return data.versions[0].id as string
+    try {
+      const res = await fetch(`/api/resume/${encodeURIComponent(jobId)}/versions`, { cache: 'no-store' })
+      const data = await res.json().catch(() => null)
+      if (seq !== versionsSeqRef.current) return undefined
+      if (!res.ok) {
+        setError(extractApiError(data, `加载简历版本失败（HTTP ${res.status}）`))
+        setVersions([])
+        setDetail(null)
+        setDiff([])
+        setBaseName('')
+        return undefined
+      }
+      const list = Array.isArray(data?.versions) ? (data.versions as ResumeVersion[]) : []
+      setVersions(list)
+      if (list.length > 0) {
+        return list[0].id
+      }
+      setDetail(null)
+      setDiff([])
+      setBaseName('')
+      return undefined
+    } catch (e) {
+      if (seq !== versionsSeqRef.current) return undefined
+      setError(e instanceof Error ? e.message : '加载简历版本失败')
+      return undefined
     }
-    setVersions([])
-    setDetail(null)
-    setDiff([])
-    return undefined
   }, [])
 
   const loadDetail = useCallback(async (resumeId: string) => {
     const seq = ++detailSeqRef.current
-    const res = await fetch(`/api/resume/version/${resumeId}`)
+    const res = await fetch(`/api/resume/version/${encodeURIComponent(resumeId)}`, { cache: 'no-store' })
     if (!res.ok) {
       if (seq === detailSeqRef.current) {
+        const errPayload = await res.json().catch(() => null)
+        setError(extractApiError(errPayload, `加载简历详情失败（HTTP ${res.status}）`))
         setDetail(null)
         setDiff([])
+        setBaseName('')
       }
       return
     }
     const data: VersionDetail = await res.json()
     if (seq !== detailSeqRef.current) return
     setDetail(data)
-    if (data.base_resume_id) {
-      try {
-        const basesRes = await fetch('/api/resume/bases')
-        const basesData = await basesRes.json()
-        const match = (basesData.bases || []).find((b: { id: string }) => b.id === data.base_resume_id)
-        setBaseName(match?.name || '')
-      } catch {
-        setBaseName('')
-      }
-    } else {
-      setBaseName('')
-    }
     try {
       setDiff(data.diff_json ? (JSON.parse(data.diff_json) as DiffBlock[]) : [])
     } catch {
       setDiff([])
     }
+    if (data.base_resume_id) {
+      try {
+        const basesRes = await fetch('/api/resume/bases', { cache: 'no-store' })
+        const basesData = basesRes.ok ? await basesRes.json().catch(() => null) : null
+        if (seq !== detailSeqRef.current) return
+        const match = (basesData?.bases || []).find((b: { id: string }) => b.id === data.base_resume_id)
+        setBaseName(match?.name || '')
+      } catch {
+        if (seq === detailSeqRef.current) setBaseName('')
+      }
+    } else {
+      setBaseName('')
+    }
   }, [])
 
   useEffect(() => {
-    const requestedJob = new URLSearchParams(window.location.search).get('job')
     if (requestedJob) setSelectedJobId(requestedJob)
-    loadJobs()
-  }, [loadJobs])
+    void loadJobs(requestedJob)
+  }, [requestedJob, loadJobs])
 
   const refreshCurrent = useCallback(
     async (jobId: string) => {
@@ -192,12 +237,22 @@ export default function ResumePage() {
   )
 
   useEffect(() => {
-    if (selectedJobId) refreshCurrent(selectedJobId)
+    setError('')
+    setNotice('')
+    if (selectedJobId) {
+      void refreshCurrent(selectedJobId)
+    } else {
+      versionsSeqRef.current += 1
+      detailSeqRef.current += 1
+      setVersions([])
+      setDetail(null)
+      setDiff([])
+      setBaseName('')
+    }
   }, [selectedJobId, refreshCurrent])
 
   const generate = async (confirmRegenerate: boolean) => {
     if (!selectedJobId) return
-    if (confirmRegenerate && !window.confirm('重新生成将调用 AI 产生新版本，确认继续？')) return
     setPhase('generating')
     setError('')
     setNotice('')
@@ -206,69 +261,97 @@ export default function ResumePage() {
         job_id: selectedJobId,
         confirm_regenerate: confirmRegenerate,
       })
-      setNotice(data.reused ? '已有定制简历，直接复用。' : '定制简历已生成，请逐块审阅。')
+      const msg = data.reused ? '已有定制简历，直接复用。' : '定制简历已生成，请逐块审阅。'
+      setNotice(msg)
+      toast({ title: msg, tone: 'success' })
       await refreshCurrent(selectedJobId)
       setPhase('ready')
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e))
+      const msg = e instanceof Error ? e.message : String(e)
+      setError(msg)
+      toast({ title: '生成失败', description: msg, tone: 'error' })
       setPhase('failed')
       await loadVersions(selectedJobId)
     }
   }
 
+  const currentVersionStatus = useMemo(
+    () => versions.find(v => v.id === detail?.id)?.status || detail?.status || 'review',
+    [versions, detail],
+  )
+  const isSentVersion = currentVersionStatus === 'sent'
+  const isExportedOrSent = currentVersionStatus === 'exported' || currentVersionStatus === 'sent'
+
   const toggleBlock = (index: number) => {
+    if (isSentVersion) return
     setDiff(prev => prev.map((b, i) => (i === index ? { ...b, adopted: !b.adopted } : b)))
   }
 
   const saveDiff = async () => {
-    if (!detail) return
+    if (!detail || isSentVersion) return
     setSaving(true)
     setError('')
     try {
-      const res = await fetch(`/api/resume/version/${detail.id}`, {
+      const res = await fetch(`/api/resume/version/${encodeURIComponent(detail.id)}`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ diff }),
       })
-      const data = await res.json()
-      if (!res.ok) throw new Error(data.error || '保存失败')
-      setNotice('审阅结果已保存，简历已重新合成。')
+      const data = await res.json().catch(() => null)
+      if (!res.ok) throw new Error(extractApiError(data, '保存失败'))
+      const msg = '审阅结果已保存，简历已重新合成。'
+      setNotice(msg)
+      toast({ title: msg, tone: 'success' })
       await loadDetail(detail.id)
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e))
+      const msg = e instanceof Error ? e.message : String(e)
+      setError(msg)
+      toast({ title: '保存失败', description: msg, tone: 'error' })
     } finally {
       setSaving(false)
     }
   }
 
-  const exportPdf = async () => {
+  const exportFile = async (format: 'docx' | 'pdf') => {
     if (!detail) return
-    setExporting(true)
+    setExporting(format)
     setError('')
     try {
-      const data = await postJson(`/api/resume/version/${detail.id}/export`, { format: 'docx' })
-      setNotice(`PDF 已导出：${data.path}`)
+      const data = await postJson(`/api/resume/version/${encodeURIComponent(detail.id)}/export`, { format })
+      const label = format === 'pdf' ? 'PDF' : 'Word'
+      const msg = `${label} 简历已导出${data.path ? `：${data.path}` : ''}`
+      setNotice(msg)
+      toast({ title: `${label} 简历已导出`, tone: 'success' })
       await loadDetail(detail.id)
       await loadVersions(selectedJobId)
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e))
+      const msg = e instanceof Error ? e.message : String(e)
+      setError(msg)
+      toast({ title: '导出失败', description: msg, tone: 'error' })
     } finally {
-      setExporting(false)
+      setExporting(null)
     }
   }
 
   const markSent = async () => {
-    if (!detail) return
-    const data = await postJson(`/api/resume/version/${detail.id}/mark-sent`, {
-      job_id: selectedJobId,
-    }).catch(e => {
-      setError(e instanceof Error ? e.message : String(e))
-      return null
-    })
-    if (data) {
-      setNotice('已标记为人工发送，投递台账已记录。')
+    if (!detail || markingSent) return
+    setMarkingSent(true)
+    setError('')
+    try {
+      await postJson(`/api/resume/version/${encodeURIComponent(detail.id)}/mark-sent`, {
+        job_id: selectedJobId,
+      })
+      const msg = '已标记为人工发送，投递台账已记录。'
+      setNotice(msg)
+      toast({ title: msg, tone: 'success' })
       await loadVersions(selectedJobId)
       await loadDetail(detail.id)
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : String(e)
+      setError(msg)
+      toast({ title: '标记失败', description: msg, tone: 'error' })
+    } finally {
+      setMarkingSent(false)
     }
   }
 
@@ -294,12 +377,13 @@ export default function ResumePage() {
         <div>
           <h1 className="t-h1 hidden lg:block">简历工作台</h1>
           <p className="mt-1 text-[13px] text-muted">
-            按 JD 定制简历：逐块审阅修改，确认后导出 PDF；发送永远由你手动完成。
+            按 JD 定制简历：逐块审阅修改，确认后导出 Word / PDF；发送永远由你手动完成。
             {baseName && <span className="ml-2 rounded bg-accent-soft px-1.5 py-0.5 text-primary">底稿：{baseName}</span>}
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <select
+            aria-label="选择目标岗位"
             value={selectedJobId}
             onChange={e => setSelectedJobId(e.target.value)}
             className="h-9 min-w-0 flex-1 rounded-control border border-card-border bg-card px-3 text-sm sm:min-w-64 sm:flex-none"
@@ -417,7 +501,7 @@ export default function ResumePage() {
                     }`}
                   >
                     <span>v{v.version}</span>
-                    <span className="text-muted">{v.status}</span>
+                    <span className="text-muted">{resumeStatusLabel(v.status)}</span>
                   </button>
                 ))}
               </CardContent>
@@ -452,19 +536,38 @@ export default function ResumePage() {
                 return null
               }
             })()}
-            <div className="flex items-center justify-between">
+            <div className="flex flex-wrap items-center justify-between gap-2">
               <h2 className="text-sm font-bold">修改对照（{diff.length} 处）</h2>
-              <div className="flex items-center gap-2">
-                <Button variant="secondary" onClick={saveDiff} disabled={!hasDirtyDiff || saving}>
-                  {saving ? '保存中…' : hasDirtyDiff ? '保存审阅' : '已保存'}
-                </Button>
-                {versions.find(v => v.id === detail.id)?.status === 'review' && (
-                  <Button onClick={exportPdf} disabled={exporting}>
-                    {exporting ? '导出中…' : '导出 Word 简历'}
+              <div className="flex flex-wrap items-center gap-2">
+                {!isSentVersion && (
+                  <Button variant="secondary" onClick={saveDiff} disabled={!hasDirtyDiff || saving}>
+                    {saving ? '保存中…' : hasDirtyDiff ? '保存审阅' : '已保存'}
                   </Button>
                 )}
-                {versions.find(v => v.id === detail.id)?.status === 'exported' && (
-                  <Button onClick={markSent}>标记已发送</Button>
+                {currentVersionStatus === 'review' && (
+                  <>
+                    <Button onClick={() => exportFile('docx')} disabled={exporting !== null}>
+                      {exporting === 'docx' ? '导出中…' : '导出 Word'}
+                    </Button>
+                    <Button variant="secondary" onClick={() => exportFile('pdf')} disabled={exporting !== null}>
+                      {exporting === 'pdf' ? '导出中…' : '导出 PDF'}
+                    </Button>
+                  </>
+                )}
+                {currentVersionStatus === 'exported' && (
+                  <>
+                    {!detail.pdf_path && (
+                      <Button variant="secondary" onClick={() => exportFile('pdf')} disabled={exporting !== null}>
+                        {exporting === 'pdf' ? '导出中…' : '补导 PDF'}
+                      </Button>
+                    )}
+                    <Button onClick={markSent} disabled={markingSent}>
+                      {markingSent ? '标记中…' : '标记已发送'}
+                    </Button>
+                  </>
+                )}
+                {isSentVersion && (
+                  <span className="rounded-full bg-success/10 px-2.5 py-1 text-xs font-semibold text-success">已发送</span>
                 )}
               </div>
             </div>
@@ -480,10 +583,11 @@ export default function ResumePage() {
               >
                 <div className="flex items-center justify-between gap-2">
                   <span className="font-medium">{block.section}</span>
-                  <label className="flex cursor-pointer items-center gap-1.5 text-muted">
+                  <label className={`flex items-center gap-1.5 text-muted ${isSentVersion ? 'cursor-not-allowed opacity-70' : 'cursor-pointer'}`}>
                     <input
                       type="checkbox"
                       checked={block.adopted}
+                      disabled={isSentVersion}
                       onChange={() => toggleBlock(index)}
                       aria-label={`采纳或撤销修改块：${block.section}`}
                       className="accent-primary"
@@ -508,15 +612,18 @@ export default function ResumePage() {
           <Card className="self-start">
             <CardHeader className="flex items-center justify-between">
               <CardTitle className="text-sm">实时预览</CardTitle>
-              <span className="flex items-center gap-2 text-xs">
-                {versions.find(v => v.id === detail.id)?.status === 'exported' && (
+              <span className="flex flex-wrap items-center gap-2 text-xs">
+                {isExportedOrSent && (
                   <>
-                    <a href={`/api/resume/version/${detail.id}/download?format=docx`} className="text-primary hover:underline">下载 Word 简历</a>
+                    {(detail.docx_path || !detail.pdf_path) && (
+                      <a href={`/api/resume/version/${encodeURIComponent(detail.id)}/download?format=docx`} className="text-primary hover:underline">下载 Word</a>
+                    )}
+                    {detail.pdf_path && (
+                      <a href={`/api/resume/version/${encodeURIComponent(detail.id)}/download?format=pdf`} className="text-primary hover:underline">下载 PDF</a>
+                    )}
                   </>
                 )}
-                <span className="text-muted">
-                  {versions.find(v => v.id === detail.id)?.status === 'exported' ? '已导出' : '审阅态'}
-                </span>
+                <span className="text-muted">{resumeStatusLabel(currentVersionStatus)}</span>
               </span>
             </CardHeader>
             <CardContent>
@@ -541,7 +648,8 @@ export default function ResumePage() {
       {selectedJobId && detail && (
         <div className="text-center">
           <button
-            onClick={() => generate(true)}
+            type="button"
+            onClick={() => setConfirmRegenOpen(true)}
             disabled={phase === 'generating'}
             className="text-xs text-muted underline-offset-2 transition-soft hover:text-foreground hover:underline"
           >
@@ -549,6 +657,18 @@ export default function ResumePage() {
           </button>
         </div>
       )}
+
+      <ConfirmDialog
+        open={confirmRegenOpen}
+        onClose={() => setConfirmRegenOpen(false)}
+        onConfirm={() => {
+          setConfirmRegenOpen(false)
+          void generate(true)
+        }}
+        title="重新生成新版本？"
+        description="重新生成将调用 AI 产生一份新的定制简历版本，历史版本仍会保留。"
+        confirmLabel="继续生成"
+      />
     </div>
   )
 }

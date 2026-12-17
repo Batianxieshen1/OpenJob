@@ -1,8 +1,11 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { Link } from 'react-router-dom'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { EmptyState } from '@/components/ui/EmptyState'
 import { LoadingState } from '@/components/ui/Loading'
+import { useToast } from '@/components/ui/ToastProvider'
+import { extractApiError } from '@/lib/api'
 import { Check, CheckCheck, ClipboardCopy, Inbox, Link2, Sparkles, XCircle } from 'lucide-react'
 import { parseUtc } from "@/lib/datetime"
 import { cn } from '@/lib/utils'
@@ -45,10 +48,11 @@ function formatTime(value: string) {
 /** 疑似面试邀约判定：正文命中关键词即加权置顶（纯关键词零误伤成本，宁滥勿漏） */
 const INTERVIEW_RE = /面试|约面|线下见|方便视频|到店详聊|方便到访/
 function isInterviewish(conv: Conversation): boolean {
-  return conv.match_status !== 'matched' && INTERVIEW_RE.test(conv.last_message_snippet || '')
+  return INTERVIEW_RE.test(conv.last_message_snippet || '')
 }
 
 export default function InboxPage() {
+  const { toast } = useToast()
   const [conversations, setConversations] = useState<Conversation[]>([])
   const [unresolvedReplies, setUnresolvedReplies] = useState(0)
   const [loading, setLoading] = useState(true)
@@ -60,22 +64,33 @@ export default function InboxPage() {
   const [linkJobId, setLinkJobId] = useState('')
   const [linkResults, setLinkResults] = useState<Array<{ id: string; company: string; title: string; score: number }>>([])
   const [linkSearching, setLinkSearching] = useState(false)
+  const copyTimerRef = useRef<number | null>(null)
+  const searchAbortRef = useRef<AbortController | null>(null)
+
+  useEffect(() => () => {
+    if (copyTimerRef.current !== null) window.clearTimeout(copyTimerRef.current)
+    searchAbortRef.current?.abort()
+  }, [])
 
   const load = useCallback(async () => {
     setLoading(true)
     try {
       const res = await fetch('/api/inbox', { cache: 'no-store' })
-      const payload = await res.json()
-      setConversations(payload?.data?.conversations || [])
-      setUnresolvedReplies(Number(payload?.data?.unresolved_replies) || 0)
-    } catch {
-      setNotice('无法读取收件箱，请稍后重试。')
+      const payload = await res.json().catch(() => null)
+      if (!res.ok || !payload?.success) {
+        throw new Error(extractApiError(payload, `无法读取收件箱（HTTP ${res.status}）`))
+      }
+      setConversations(payload.data?.conversations || [])
+      setUnresolvedReplies(Number(payload.data?.unresolved_replies) || 0)
+      setNotice('')
+    } catch (err) {
+      setNotice(err instanceof Error ? err.message : '无法读取收件箱，请稍后重试。')
     } finally {
       setLoading(false)
     }
   }, [])
 
-  useEffect(() => { load() }, [load])
+  useEffect(() => { void load() }, [load])
 
   const generateDraft = async (conv: Conversation) => {
     setBusyId(conv.id)
@@ -86,15 +101,21 @@ export default function InboxPage() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({}),
       })
-      const payload = await res.json()
-      if (!res.ok) throw new Error(payload.error?.message || payload.error || '草稿生成失败')
+      const payload = await res.json().catch(() => null)
+      if (!res.ok) throw new Error(extractApiError(payload, '草稿生成失败'))
       const data = payload.data as DraftState
       setDrafts(prev => ({ ...prev, [conv.id]: data }))
       if (data.issues?.length) {
-        setNotice(`草稿已生成但未通过事实校验：${data.issues[0]}（请把这些经历补进素材库）`)
+        const msg = `草稿已生成但未通过事实校验：${data.issues[0]}（请把这些经历补进素材库）`
+        setNotice(msg)
+        toast({ title: '草稿未通过事实校验', description: data.issues[0], tone: 'warning' })
+      } else {
+        toast({ title: '回复草稿已生成', description: '可复制后到招聘平台手动发送', tone: 'success' })
       }
     } catch (err) {
-      setNotice(err instanceof Error ? err.message : '草稿生成失败')
+      const msg = err instanceof Error ? err.message : '草稿生成失败'
+      setNotice(msg)
+      toast({ title: '草稿生成失败', description: msg, tone: 'error' })
     } finally {
       setBusyId(null)
     }
@@ -106,7 +127,9 @@ export default function InboxPage() {
     try {
       await navigator.clipboard.writeText(draft)
       setCopiedId(conv.id)
-      setTimeout(() => setCopiedId(null), 2000)
+      toast({ title: '已复制到剪贴板', tone: 'success' })
+      if (copyTimerRef.current !== null) window.clearTimeout(copyTimerRef.current)
+      copyTimerRef.current = window.setTimeout(() => setCopiedId(null), 2000)
     } catch {
       setNotice('复制失败：请手动选中文本复制。')
     }
@@ -116,10 +139,14 @@ export default function InboxPage() {
     setBusyId(conv.id)
     try {
       const res = await fetch(`/api/conversations/${conv.id}/resolve`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' })
-      if (!res.ok) throw new Error('处理失败')
+      const payload = await res.json().catch(() => null)
+      if (!res.ok) throw new Error(extractApiError(payload, '处理失败'))
+      toast({ title: '已标记为已处理', tone: 'success' })
       await load()
     } catch (err) {
-      setNotice(err instanceof Error ? err.message : '处理失败')
+      const msg = err instanceof Error ? err.message : '处理失败'
+      setNotice(msg)
+      toast({ title: '标记失败', description: msg, tone: 'error' })
     } finally {
       setBusyId(null)
     }
@@ -129,46 +156,65 @@ export default function InboxPage() {
     setBusyId(conv.id)
     try {
       const res = await fetch(`/api/conversations/${conv.id}/dismiss`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' })
-      if (!res.ok) throw new Error('已忽略标记失败')
+      const payload = await res.json().catch(() => null)
+      if (!res.ok) throw new Error(extractApiError(payload, '已忽略标记失败'))
+      toast({ title: '已忽略该会话', tone: 'info' })
       await load()
     } catch (err) {
-      setNotice(err instanceof Error ? err.message : '操作失败')
+      const msg = err instanceof Error ? err.message : '操作失败'
+      setNotice(msg)
+      toast({ title: '操作失败', description: msg, tone: 'error' })
     } finally {
       setBusyId(null)
     }
   }
 
-  const searchJobsForLink = async (keyword: string) => {
-    if (!linkTarget) return
+  const searchJobsForLink = useCallback(async (keyword: string) => {
     const kw = keyword.trim()
-    if (!kw) { setLinkResults([]); return }
+    searchAbortRef.current?.abort()
+    if (!kw) {
+      setLinkResults([])
+      setLinkSearching(false)
+      return
+    }
+    const controller = new AbortController()
+    searchAbortRef.current = controller
     setLinkSearching(true)
     try {
-      const res = await fetch(`/api/jobs/search?q=${encodeURIComponent(kw)}&page_size=8`, { cache: 'no-store' })
-      const payload = await res.json()
+      const res = await fetch(`/api/jobs/search?q=${encodeURIComponent(kw)}&limit=8`, {
+        cache: 'no-store',
+        signal: controller.signal,
+      })
+      const payload = await res.json().catch(() => null)
+      if (controller.signal.aborted) return
+      if (!res.ok) {
+        setLinkResults([])
+        return
+      }
       setLinkResults((payload?.items || []).map((item: { id: string; company: string; title: string; score: number }) => ({
         id: item.id, company: item.company, title: item.title, score: item.score,
       })))
     } catch {
-      setLinkResults([])
+      if (!controller.signal.aborted) setLinkResults([])
     } finally {
-      setLinkSearching(false)
+      if (!controller.signal.aborted) setLinkSearching(false)
     }
-  }
+  }, [])
 
   // 防抖：停止输入 300ms 后再搜索，避免每个击键一次请求
   useEffect(() => {
+    if (!linkTarget) return
     if (!linkJobId.trim()) {
+      searchAbortRef.current?.abort()
       setLinkResults([])
       return
     }
     const timer = window.setTimeout(() => { void searchJobsForLink(linkJobId) }, 300)
     return () => window.clearTimeout(timer)
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [linkJobId])
+  }, [linkTarget, linkJobId, searchJobsForLink])
 
   const link = async (jobId?: string) => {
-    const target = linkJobId.trim() || jobId || ''
+    const target = (jobId || linkJobId).trim()
     if (!linkTarget || !target) return
     setBusyId(linkTarget.id)
     try {
@@ -177,13 +223,17 @@ export default function InboxPage() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ job_id: target }),
       })
-      const payload = await res.json()
-      if (!res.ok) throw new Error(payload.error?.message || payload.error || '关联失败')
+      const payload = await res.json().catch(() => null)
+      if (!res.ok) throw new Error(extractApiError(payload, '关联失败'))
       setLinkTarget(null)
       setLinkJobId('')
+      setLinkResults([])
+      toast({ title: '岗位关联成功', tone: 'success' })
       await load()
     } catch (err) {
-      setNotice(err instanceof Error ? err.message : '关联失败')
+      const msg = err instanceof Error ? err.message : '关联失败'
+      setNotice(msg)
+      toast({ title: '关联失败', description: msg, tone: 'error' })
     } finally {
       setBusyId(null)
     }
@@ -195,7 +245,11 @@ export default function InboxPage() {
         <h1 className="t-h1 hidden lg:block">回复工作台</h1>
         <p className="mt-1 text-[13px] text-muted">
           HR 回复聚合在这里：监测自动回流 + 未匹配会话人工关联。草稿只生成文本供你复制到平台发送——OpenJob 永远不替你自动回复。
-          另有 <span className="font-semibold text-primary tabular-nums">{unresolvedReplies}</span> 条历史待确认回复在「监测执行」页。
+          另有{' '}
+          <Link to="/monitor" className="font-semibold text-primary tabular-nums underline-offset-2 hover:underline">
+            {unresolvedReplies} 条历史待确认回复
+          </Link>
+          {' '}在「监测执行」页。
         </p>
       </header>
 
@@ -223,13 +277,12 @@ export default function InboxPage() {
                     <div className="flex flex-wrap items-center gap-2">
                       <span className="font-semibold text-foreground">{conv.company || '未知公司'}</span>
                       {conv.hr_name && <span className="text-sm text-muted">{conv.hr_name}</span>}
-                      {isInterviewish(conv) ? (
+                      {isInterviewish(conv) && (
                         <span className="rounded-full border border-warning/40 bg-warning/10 px-2 py-0.5 text-xs font-semibold text-warning">
                           疑似面试邀约
                         </span>
-                      ) : (
-                        <Badge variant={badge.variant as any}>{badge.label}</Badge>
                       )}
+                      <Badge variant={badge.variant}>{badge.label}</Badge>
                       {conv.job_id && <span className="text-xs text-muted">岗位：{conv.job_title || conv.job_id}</span>}
                     </div>
                     <p className="mt-2 line-clamp-2 text-sm leading-6 text-muted">“{conv.last_message_snippet || '（无消息摘要）'}”</p>

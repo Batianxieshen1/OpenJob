@@ -1,8 +1,11 @@
 import { humanizeScoreReason } from "@/lib/format"
-import { useEffect, useRef, useState } from 'react'
-import { createPortal } from 'react-dom'
-import { Eye, ExternalLink, XCircle, CheckCircle2, History, MessageCircle, Building2 } from 'lucide-react'
+import { useEffect, useState } from 'react'
+import { Link } from 'react-router-dom'
+import { Eye, ExternalLink, XCircle, CheckCircle2, History, MessageCircle, Building2, FileText, ChevronDown } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { Modal } from '@/components/ui/Modal'
+import { useToast } from '@/components/ui/ToastProvider'
+import { extractApiError } from '@/lib/api'
 import { CompanyAvatar } from '@/components/jobs/CompanyAvatar'
 import { HrAvatar } from '@/components/jobs/HrAvatar'
 import { parseUtc, formatUtcTime } from "@/lib/datetime"
@@ -138,47 +141,89 @@ const TRANSITION_OPTIONS: Record<string, Array<{ status: string; label: string; 
   offer: [{ status: 'closed', label: '关闭', reason: true }],
   hr_rejected: [{ status: 'closed', label: '关闭', reason: true }],
   stale: [{ status: 'ready', label: '重新激活' }],
+  error: [
+    { status: 'approved', label: '移回待发送' },
+    { status: 'closed', label: '关闭', reason: true },
+  ],
 }
 
 function TransitionButtons({ job, onDone }: { job: Job; onDone: () => void }) {
+  const { toast } = useToast()
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+  const [pendingReasonTarget, setPendingReasonTarget] = useState<{ status: string; label: string } | null>(null)
+  const [reasonText, setReasonText] = useState('')
   const options = TRANSITION_OPTIONS[job.status] || []
   if (!options.length) return null
 
-  const transition = async (target: { status: string; label: string; reason?: boolean }) => {
-    let reason = ''
-    if (target.reason) {
-      reason = window.prompt('关闭原因（可选，方便以后复盘）：', '') || ''
-      if (reason === null) return
-    }
+  const submitTransition = async (target: { status: string; label: string }, reason = '') => {
     setBusy(true)
     setError('')
     try {
-      const res = await fetch(`/api/jobs/${job.id}/transition`, {
+      const res = await fetch(`/api/jobs/${encodeURIComponent(job.id)}/transition`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ status: target.status, reason }),
       })
-      const payload = await res.json().catch(() => ({}))
-      if (!res.ok) throw new Error(payload.error?.message || payload.error || '流转失败')
+      const payload = await res.json().catch(() => null)
+      if (!res.ok) throw new Error(extractApiError(payload, '流转失败'))
+      setPendingReasonTarget(null)
+      setReasonText('')
+      toast({ title: `已更新状态：${target.label}`, tone: 'success' })
       onDone()
     } catch (err) {
-      setError(err instanceof Error ? err.message : '流转失败')
+      const msg = err instanceof Error ? err.message : '流转失败'
+      setError(msg)
+      toast({ title: '状态更新失败', description: msg, tone: 'error' })
     } finally {
       setBusy(false)
     }
   }
 
   return (
-    <div className="mt-2">
+    <div className="mt-3">
       <div className="flex flex-wrap gap-2">
         {options.map(option => (
-          <Button key={option.status} variant="secondary" size="sm" disabled={busy} onClick={() => transition(option)}>
+          <Button
+            key={option.status}
+            variant="secondary"
+            size="sm"
+            disabled={busy}
+            onClick={() => {
+              if (option.reason) {
+                setPendingReasonTarget(option)
+                setReasonText('')
+                setError('')
+              } else {
+                void submitTransition(option)
+              }
+            }}
+          >
             {option.label}
           </Button>
         ))}
       </div>
+      {pendingReasonTarget && (
+        <div className="mt-2.5 rounded-2xl border border-card-border bg-surface-hover p-3">
+          <label htmlFor={`close-reason-${job.id}`} className="block text-xs font-semibold text-foreground">
+            {pendingReasonTarget.label}原因（可选，方便日后复盘）
+          </label>
+          <div className="mt-2 flex flex-wrap gap-2">
+            <input
+              id={`close-reason-${job.id}`}
+              value={reasonText}
+              onChange={e => setReasonText(e.target.value)}
+              onKeyDown={e => { if (e.key === 'Enter' && !busy) void submitTransition(pendingReasonTarget, reasonText.trim()) }}
+              placeholder="例如：岗位已招满 / 薪资不匹配"
+              className="h-8 min-w-0 flex-1 rounded-control border border-card-border bg-card px-2.5 text-xs text-foreground outline-none focus:border-primary"
+            />
+            <Button size="sm" disabled={busy} onClick={() => void submitTransition(pendingReasonTarget, reasonText.trim())}>
+              {busy ? '提交中…' : `确认${pendingReasonTarget.label}`}
+            </Button>
+            <Button variant="secondary" size="sm" disabled={busy} onClick={() => setPendingReasonTarget(null)}>取消</Button>
+          </div>
+        </div>
+      )}
       {error && <p className="mt-2 text-xs text-danger">{error}</p>}
     </div>
   )
@@ -242,98 +287,124 @@ function WelfareVerifyBlock({ jobId, jd }: { jobId: string; jd: string }) {
 interface JobDetailModalProps {
   job: Job
   onClose: () => void
+  onMutated?: () => void
 }
 
-/** 岗位详情弹窗：Portal 到 body，Esc/遮罩关闭，打开锁焦点、关闭归还焦点 */
-export function JobDetailModal({ job, onClose }: JobDetailModalProps) {
-  const panelRef = useRef<HTMLDivElement>(null)
-  const restoreRef = useRef<HTMLElement | null>(null)
+function safeJobExternalHref(url?: string | null): string | null {
+  if (!url) return null
+  try {
+    const parsed = new URL(url)
+    if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') return null
+    return parsed.toString()
+  } catch {
+    return null
+  }
+}
 
-  useEffect(() => {
-    restoreRef.current = document.activeElement as HTMLElement | null
-    const panel = panelRef.current
-    panel?.focus()
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') onClose()
-    }
-    document.addEventListener('keydown', onKeyDown)
-    const { overflow } = document.body.style
-    document.body.style.overflow = 'hidden'
-    return () => {
-      document.removeEventListener('keydown', onKeyDown)
-      document.body.style.overflow = overflow
-      restoreRef.current?.focus?.()
-    }
-  }, [onClose])
+/** 岗位详情弹窗：基于原生 Top Layer <dialog>，支持 Esc/遮罩关闭且不因轮询抢焦点 */
+export function JobDetailModal({ job, onClose, onMutated }: JobDetailModalProps) {
+  const [jdExpanded, setJdExpanded] = useState(false)
+  const externalHref = safeJobExternalHref(job.url)
 
-  return createPortal(
-    <div
-      className="overlay-in veil fixed inset-0 z-[80] flex items-center justify-center p-4 sm:p-6"
-      onMouseDown={event => { if (event.target === event.currentTarget) onClose() }}
+  return (
+    <Modal
+      open
+      onClose={onClose}
+      ariaLabel={`岗位详情：${job.company} ${job.title}`}
+      maxWidthClass="max-w-3xl"
+      showCloseButton={false}
     >
-      <div
-        ref={panelRef}
-        role="dialog"
-        aria-modal="true"
-        aria-label={`岗位详情：${job.company} ${job.title}`}
-        tabIndex={-1}
-        className="pop-in max-h-[88vh] w-full max-w-3xl overflow-y-auto rounded-overlay border border-card-border bg-card p-6 shadow-pop outline-none"
-      >
-        <div className="mb-4 flex items-start justify-between gap-4">
-          <div>
-            <div className="text-xs font-semibold tracking-[0.18em] text-primary">岗位详情</div>
-            <h3 className="mt-1 flex items-center gap-2.5 text-xl font-semibold md:text-2xl">
-              <CompanyAvatar company={job.company} logoPath={job.company_logo_path} size={34} />
-              {job.company}｜{job.title}
-            </h3>
-            <p className="mt-1 text-sm text-muted">{job.salary || '薪资未填'} · {job.city || '城市未填'} · {getStatusLabel(job.status)}</p>
-          </div>
+      <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
+        <div className="min-w-0">
+          <div className="text-xs font-semibold tracking-[0.18em] text-primary">岗位详情</div>
+          <h3 className="mt-1 flex items-center gap-2.5 text-xl font-semibold md:text-2xl">
+            <CompanyAvatar company={job.company} logoPath={job.company_logo_path} size={34} />
+            <span className="truncate">{job.company}｜{job.title}</span>
+          </h3>
+          <p className="mt-1 text-sm text-muted">{job.salary || '薪资未填'} · {job.city || '城市未填'} · {getStatusLabel(job.status)}</p>
+        </div>
+        <div className="flex shrink-0 flex-wrap items-center gap-2">
+          <Link
+            to={`/resume?job=${encodeURIComponent(job.id)}`}
+            onClick={onClose}
+            className="inline-flex h-8 items-center gap-1.5 rounded-control border border-card-border bg-card px-3 text-xs font-semibold text-foreground transition-soft hover:border-primary/40 hover:bg-accent-soft hover:text-primary"
+          >
+            <FileText className="h-3.5 w-3.5" />定制简历
+          </Link>
+          {externalHref && (
+            <a
+              href={externalHref}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex h-8 items-center gap-1.5 rounded-control border border-card-border bg-card px-3 text-xs font-semibold text-primary transition-soft hover:bg-accent-soft"
+            >
+              <ExternalLink className="h-3.5 w-3.5" />原岗位
+            </a>
+          )}
           <Button variant="secondary" size="sm" onClick={onClose}>关闭</Button>
         </div>
-        <HrInfoBlock job={job} />
-        <div className="mt-3 grid gap-3 text-sm lg:grid-cols-2">
-          <InfoBlock label="公司" value={[job.company_size, job.company_industry].filter(Boolean).join(' · ') || '-'} />
-          <InfoBlock label="来源平台" value={[job.source_platform === 'zhilian' ? '智联招聘｜当前只开放采集' : job.source_platform === '51job' ? '前程无忧｜当前只开放采集' : 'BOSS 直聘', ...(Array.isArray(job.source_labels) && job.source_labels.length ? [`来源：${job.source_labels.join(' + ')}`] : job.source_channel === 'recommendation' ? ['来源：推荐页'] : [])].filter(Boolean).join(' · ')} />
-          <InfoBlock label="匹配分" value={String(job.score || '-')} />
-          <InfoBlock label="定制简历" value={job.resume_path || '未生成'} />
-        </div>
-        {(job.company_intro?.trim() || job.company_intro_url) && (
-          <div className="mt-4 rounded-2xl border border-card-border bg-surface-hover p-4">
-            <div className="flex items-center justify-between gap-3">
-              <div className="flex items-center text-sm font-semibold">
-                <Building2 className="mr-1.5 h-4 w-4 text-primary" />
-                公司简介
-              </div>
-              {job.company_intro_url && (
-                <a href={job.company_intro_url} target="_blank" rel="noreferrer" className="flex shrink-0 items-center text-xs text-primary hover:underline">
-                  在 BOSS 查看公司主页 <ExternalLink className="ml-1 h-3 w-3" />
-                </a>
-              )}
-            </div>
-            <p className="mt-2 whitespace-pre-wrap text-sm leading-6 text-muted">{job.company_intro?.trim() || '暂无简介'}</p>
-          </div>
-        )}
-        <div className="mt-4 rounded-2xl border border-card-border bg-surface-hover p-4">
-          <div className="text-sm font-semibold">评分理由</div>
-          <p className="mt-2 whitespace-pre-wrap text-sm leading-6 text-muted">{job.score_reason || '-'}</p>
-        </div>
-        <div className="mt-4 rounded-2xl border border-card-border bg-surface-hover p-4">
-          <div className="text-sm font-semibold">招呼语</div>
-          <p className="mt-2 whitespace-pre-wrap text-sm leading-6 text-muted">{job.greeting || '未生成'}</p>
-        </div>
-        <ReplySummaryBlock job={job} />
-        <TransitionButtons job={job} onDone={onClose} />
-        <div className="mt-4 rounded-2xl border border-card-border bg-surface-hover p-4">
-          <div className="flex items-center text-sm font-semibold">
-            <History className="mr-1.5 h-4 w-4 text-primary" />
-            事件时间线
-          </div>
-          <HistoryTimeline jobId={job.id} />
-        </div>
-        <WelfareVerifyBlock jobId={job.id} jd={job.jd || ''} />
       </div>
-    </div>,
-    document.body
+      <HrInfoBlock job={job} />
+      <div className="mt-3 grid gap-3 text-sm lg:grid-cols-2">
+        <InfoBlock label="公司" value={[job.company_size, job.company_industry].filter(Boolean).join(' · ') || '-'} />
+        <InfoBlock label="来源平台" value={[job.source_platform === 'zhilian' ? '智联招聘｜当前只开放采集' : job.source_platform === '51job' ? '前程无忧｜当前只开放采集' : 'BOSS 直聘', ...(Array.isArray(job.source_labels) && job.source_labels.length ? [`来源：${job.source_labels.join(' + ')}`] : job.source_channel === 'recommendation' ? ['来源：推荐页'] : [])].filter(Boolean).join(' · ')} />
+        <InfoBlock label="匹配分" value={String(job.score || '-')} />
+        <InfoBlock label="定制简历" value={job.resume_path || '未生成'} />
+      </div>
+      {(job.company_intro?.trim() || job.company_intro_url) && (
+        <div className="mt-4 rounded-2xl border border-card-border bg-surface-hover p-4">
+          <div className="flex items-center justify-between gap-3">
+            <div className="flex items-center text-sm font-semibold">
+              <Building2 className="mr-1.5 h-4 w-4 text-primary" />
+              公司简介
+            </div>
+            {job.company_intro_url && (
+              <a href={job.company_intro_url} target="_blank" rel="noopener noreferrer" className="flex shrink-0 items-center text-xs text-primary hover:underline">
+                在 BOSS 查看公司主页 <ExternalLink className="ml-1 h-3 w-3" />
+              </a>
+            )}
+          </div>
+          <p className="mt-2 whitespace-pre-wrap text-sm leading-6 text-muted">{job.company_intro?.trim() || '暂无简介'}</p>
+        </div>
+      )}
+      <div className="mt-4 rounded-2xl border border-card-border bg-surface-hover p-4">
+        <div className="text-sm font-semibold">评分理由</div>
+        <p className="mt-2 whitespace-pre-wrap text-sm leading-6 text-muted">{job.score_reason || '-'}</p>
+      </div>
+      <div className="mt-4 rounded-2xl border border-card-border bg-surface-hover p-4">
+        <div className="text-sm font-semibold">招呼语</div>
+        <p className="mt-2 whitespace-pre-wrap text-sm leading-6 text-muted">{job.greeting || '未生成'}</p>
+      </div>
+      {job.jd?.trim() && (
+        <div className="mt-4 rounded-2xl border border-card-border bg-surface-hover p-4">
+          <button
+            type="button"
+            aria-expanded={jdExpanded}
+            onClick={() => setJdExpanded(prev => !prev)}
+            className="flex w-full items-center justify-between text-left text-sm font-semibold text-foreground"
+          >
+            <span>岗位 JD 原文</span>
+            <span className="inline-flex items-center gap-1 text-xs font-normal text-primary">
+              {jdExpanded ? '收起' : '展开全文'}
+              <ChevronDown className={`h-3.5 w-3.5 transition-transform ${jdExpanded ? 'rotate-180' : ''}`} />
+            </span>
+          </button>
+          <p className={`mt-2 whitespace-pre-wrap text-xs leading-6 text-muted ${jdExpanded ? '' : 'line-clamp-4'}`}>
+            {job.jd}
+          </p>
+        </div>
+      )}
+      <ReplySummaryBlock job={job} />
+      <TransitionButtons job={job} onDone={() => { onMutated?.(); onClose() }} />
+      <div className="mt-4 rounded-2xl border border-card-border bg-surface-hover p-4">
+        <div className="flex items-center text-sm font-semibold">
+          <History className="mr-1.5 h-4 w-4 text-primary" />
+          事件时间线
+        </div>
+        <HistoryTimeline jobId={job.id} />
+      </div>
+      <WelfareVerifyBlock jobId={job.id} jd={job.jd || ''} />
+    </Modal>
   )
 }
 
@@ -357,12 +428,21 @@ export function waitingDays(job: Job): number {
 }
 
 /** 待确认岗位卡：选中态用描边+浅蓝勾角标表达，不做整卡高饱和；超 7 天灰显建议重检 */
-export function JobActionCard({ job, selected, onToggle, onDetail, onReject, flipId }: JobActionCardProps & { flipId?: string }) {
+export function JobActionCard({
+  job,
+  selected,
+  focused = false,
+  onToggle,
+  onDetail,
+  onReject,
+  flipId,
+}: JobActionCardProps & { flipId?: string; focused?: boolean }) {
   const days = waitingDays(job)
   const overdue = days > 7
   return (
     <div
       data-flip-id={flipId}
+      data-focused={focused || undefined}
       onPointerMove={event => {
         const rect = event.currentTarget.getBoundingClientRect()
         event.currentTarget.style.setProperty('--mx', `${((event.clientX - rect.left) / rect.width) * 100}%`)
@@ -374,7 +454,7 @@ export function JobActionCard({ job, selected, onToggle, onDetail, onReject, fli
           : selected
             ? 'glow-selected border-primary bg-accent-soft/40'
             : 'border-card-border bg-card hover:border-primary/30'
-      }`}
+      } ${focused ? 'ring-2 ring-primary/50 ring-offset-2 ring-offset-shell' : ''}`}
     >
       {selected && (
         <span aria-hidden className="check-spring absolute -right-1.5 -top-1.5 flex h-5 w-5 items-center justify-center rounded-full bg-primary text-white shadow-pop">

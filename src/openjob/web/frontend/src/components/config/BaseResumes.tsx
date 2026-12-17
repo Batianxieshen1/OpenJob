@@ -1,6 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Star, Trash2, Upload } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { ConfirmDialog } from '@/components/ui/ConfirmDialog'
+import { useToast } from '@/components/ui/ToastProvider'
+import { extractApiError } from '@/lib/api'
 
 interface BaseResume {
   id: string
@@ -11,6 +14,7 @@ interface BaseResume {
 }
 
 export function BaseResumes() {
+  const { toast } = useToast()
   const [bases, setBases] = useState<BaseResume[]>([])
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
@@ -18,20 +22,24 @@ export function BaseResumes() {
   const [direction, setDirection] = useState('')
   const [makeDefault, setMakeDefault] = useState(false)
   const [uploading, setUploading] = useState(false)
+  const [busyId, setBusyId] = useState<string | null>(null)
+  const [deleteTarget, setDeleteTarget] = useState<BaseResume | null>(null)
   const fileRef = useRef<HTMLInputElement>(null)
 
   const load = useCallback(async () => {
     try {
-      const res = await fetch('/api/resume/bases')
-      const data = await res.json()
-      setBases(data.bases || [])
-    } catch {
-      setBases([])
+      const res = await fetch('/api/resume/bases', { cache: 'no-store' })
+      const data = await res.json().catch(() => null)
+      if (!res.ok) throw new Error(extractApiError(data, '加载底稿列表失败'))
+      setBases(Array.isArray(data?.bases) ? data.bases : [])
+      setError('')
+    } catch (e) {
+      setError(e instanceof Error ? e.message : '加载底稿列表失败')
     }
   }, [])
 
   useEffect(() => {
-    load()
+    void load()
   }, [load])
 
   const upload = async (file: File) => {
@@ -45,34 +53,67 @@ export function BaseResumes() {
       form.append('direction', direction)
       form.append('is_default', makeDefault ? 'true' : 'false')
       const res = await fetch('/api/resume/bases', { method: 'POST', body: form })
-      const data = await res.json()
-      if (!res.ok) throw new Error(data.error || '上传失败')
-      setNotice(`已上传底稿「${data.name}」`)
+      const data = await res.json().catch(() => null)
+      if (!res.ok) throw new Error(extractApiError(data, '上传失败'))
+      const msg = `已上传底稿「${data.name}」`
+      setNotice(msg)
+      toast({ title: msg, tone: 'success' })
       setName('')
       setDirection('')
       setMakeDefault(false)
       if (fileRef.current) fileRef.current.value = ''
       await load()
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e))
+      const msg = e instanceof Error ? e.message : String(e)
+      setError(msg)
+      toast({ title: '上传底稿失败', description: msg, tone: 'error' })
     } finally {
       setUploading(false)
     }
   }
 
   const setDefault = async (id: string) => {
-    await fetch(`/api/resume/bases/${id}`, {
-      method: 'PATCH',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ is_default: true }),
-    })
-    await load()
+    if (busyId) return
+    setBusyId(id)
+    setError('')
+    try {
+      const res = await fetch(`/api/resume/bases/${encodeURIComponent(id)}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ is_default: true }),
+      })
+      const data = await res.json().catch(() => null)
+      if (!res.ok) throw new Error(extractApiError(data, '设置默认底稿失败'))
+      toast({ title: '已设为默认底稿', tone: 'success' })
+      await load()
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : '设置默认底稿失败'
+      setError(msg)
+      toast({ title: '操作失败', description: msg, tone: 'error' })
+    } finally {
+      setBusyId(null)
+    }
   }
 
-  const remove = async (id: string) => {
-    if (!window.confirm('删除这份底稿？已生成的定制简历不受影响。')) return
-    await fetch(`/api/resume/bases/${id}`, { method: 'DELETE' })
-    await load()
+  const confirmRemove = async () => {
+    if (!deleteTarget || busyId) return
+    const target = deleteTarget
+    setDeleteTarget(null)
+    setBusyId(target.id)
+    setError('')
+    try {
+      const res = await fetch(`/api/resume/bases/${encodeURIComponent(target.id)}`, { method: 'DELETE' })
+      const data = await res.json().catch(() => null)
+      if (!res.ok) throw new Error(extractApiError(data, '删除底稿失败'))
+      toast({ title: `已删除底稿「${target.name}」`, tone: 'info' })
+      await load()
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : '删除底稿失败'
+      setError(msg)
+      toast({ title: '删除失败', description: msg, tone: 'error' })
+    } finally {
+      setBusyId(null)
+    }
   }
 
   return (
@@ -94,25 +135,27 @@ export function BaseResumes() {
               <span className="font-bold text-foreground">{base.name}</span>
               {base.direction && <span className="rounded bg-accent-soft px-1.5 py-0.5 text-primary">{base.direction}</span>}
               {base.is_default === 1 && <span className="rounded bg-success/10 px-1.5 py-0.5 text-success">默认</span>}
-              <span className="text-muted">{(base.chars / 1000).toFixed(1)}k 字</span>
+              <span className="text-muted tabular-nums">{(base.chars / 1000).toFixed(1)}k 字</span>
               <span className="ml-auto flex items-center gap-1">
                 {base.is_default !== 1 && (
                   <button
                     type="button"
-                    onClick={() => setDefault(base.id)}
-                    aria-label="设为默认"
+                    disabled={busyId === base.id}
+                    onClick={() => void setDefault(base.id)}
+                    aria-label={`将「${base.name}」设为默认底稿`}
                     title="设为默认"
-                    className="rounded-control p-2 text-muted transition-soft hover:bg-surface-hover hover:text-warning"
+                    className="rounded-control p-2 text-muted transition-soft hover:bg-surface-hover hover:text-warning disabled:opacity-40"
                   >
                     <Star className="h-3.5 w-3.5" />
                   </button>
                 )}
                 <button
                   type="button"
-                  onClick={() => remove(base.id)}
-                  aria-label="删除底稿"
+                  disabled={busyId === base.id}
+                  onClick={() => setDeleteTarget(base)}
+                  aria-label={`删除底稿「${base.name}」`}
                   title="删除底稿"
-                  className="rounded-control p-2 text-muted transition-soft hover:bg-surface-hover hover:text-danger"
+                  className="rounded-control p-2 text-muted transition-soft hover:bg-surface-hover hover:text-danger disabled:opacity-40"
                 >
                   <Trash2 className="h-3.5 w-3.5" />
                 </button>
@@ -125,12 +168,14 @@ export function BaseResumes() {
       <div className="space-y-2 rounded-control border border-dashed border-card-border p-3">
         <div className="grid grid-cols-2 gap-2">
           <input
+            aria-label="底稿名称"
             value={name}
             onChange={e => setName(e.target.value)}
             placeholder="底稿名称，如：数据分析方向"
             className="h-8 rounded-control border border-card-border bg-card px-2 text-xs text-foreground outline-none placeholder:text-muted focus:border-primary"
           />
           <input
+            aria-label="方向关键词"
             value={direction}
             onChange={e => setDirection(e.target.value)}
             placeholder="方向关键词，如：数据分析（选填）"
@@ -159,9 +204,19 @@ export function BaseResumes() {
         </div>
       </div>
 
-      {error && <p className="rounded-control bg-danger/10 px-3 py-2 text-xs text-danger">{error}</p>}
+      {error && <p role="alert" className="rounded-control bg-danger/10 px-3 py-2 text-xs text-danger">{error}</p>}
       {notice && <p className="rounded-control bg-success/10 px-3 py-2 text-xs text-success">{notice}</p>}
-      <Button variant="ghost" size="sm" onClick={load}>刷新列表</Button>
+      <Button variant="ghost" size="sm" onClick={() => void load()}>刷新列表</Button>
+
+      <ConfirmDialog
+        open={deleteTarget !== null}
+        onClose={() => setDeleteTarget(null)}
+        onConfirm={() => void confirmRemove()}
+        title={`删除底稿「${deleteTarget?.name || ''}」？`}
+        description="已生成的定制简历不受影响，此操作不可撤销。"
+        confirmLabel="确认删除"
+        variant="danger"
+      />
     </div>
   )
 }

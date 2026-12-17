@@ -68,7 +68,7 @@ export function PipelineProgress({ funnelToday, pendingCount }: PipelineProgress
           className={`absolute left-0 top-[13px] h-0.5 rounded-full transition-all duration-700 ${
             currentIndex > 0 && currentIndex < stages.length ? 'flow-line' : 'bg-primary'
           }`}
-          style={{ width: currentIndex <= 0 ? 0 : `${((currentIndex - 0.5) / (stages.length - 1)) * 100}%` }}
+          style={{ width: currentIndex <= 0 ? 0 : `${Math.min(100, ((currentIndex - 0.5) / (stages.length - 1)) * 100)}%` }}
         />
         <ol className="relative flex justify-between">
           {stages.map((stage, i) => {

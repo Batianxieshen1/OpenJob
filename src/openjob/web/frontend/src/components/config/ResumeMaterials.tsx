@@ -2,6 +2,9 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { Download, FileSpreadsheet, RefreshCw, SearchX, Trash2, Upload } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { EmptyState } from '@/components/ui/EmptyState'
+import { ConfirmDialog } from '@/components/ui/ConfirmDialog'
+import { useToast } from '@/components/ui/ToastProvider'
+import { extractApiError } from '@/lib/api'
 import { MaterialImportWizard } from '@/components/config/MaterialImportWizard'
 
 interface MaterialItem {
@@ -48,17 +51,20 @@ export function ResumeMaterials({ config, updateConfig }: {
   config: { profile?: Record<string, unknown> }
   updateConfig: (path: string, value: unknown) => void
 }) {
+  const { toast } = useToast()
   const [status, setStatus] = useState<StatusPayload | null>(null)
   const [items, setItems] = useState<MaterialItem[]>([])
   const [typeFilter, setTypeFilter] = useState('')
   const [query, setQuery] = useState('')
   const [busy, setBusy] = useState<string | null>(null)
   const [message, setMessage] = useState('')
+  const [confirmClearOpen, setConfirmClearOpen] = useState(false)
   const fileRef = useRef<HTMLInputElement>(null)
+  const itemsAbortRef = useRef<AbortController | null>(null)
 
   const loadStatus = useCallback(async () => {
     try {
-      const res = await fetch('/api/resume/materials/status')
+      const res = await fetch('/api/resume/materials/status', { cache: 'no-store' })
       const data: StatusPayload = await res.json()
       setStatus(data)
       return data
@@ -69,35 +75,33 @@ export function ResumeMaterials({ config, updateConfig }: {
   }, [])
 
   const loadItems = useCallback(async () => {
+    itemsAbortRef.current?.abort()
+    const controller = new AbortController()
+    itemsAbortRef.current = controller
     const params = new URLSearchParams()
     if (typeFilter) params.set('type', typeFilter)
     if (query.trim()) params.set('q', query.trim())
     try {
-      const res = await fetch('/api/resume/materials?' + params.toString())
-      const data = await res.json()
-      setItems(Array.isArray(data.items) ? data.items : [])
+      const res = await fetch('/api/resume/materials?' + params.toString(), { cache: 'no-store', signal: controller.signal })
+      const data = await res.json().catch(() => null)
+      if (controller.signal.aborted) return
+      setItems(Array.isArray(data?.items) ? data.items : [])
     } catch {
-      setItems([])
+      if (!controller.signal.aborted) setItems([])
     }
   }, [typeFilter, query])
 
   useEffect(() => {
-    void loadStatus().then(s => {
-      if (s?.valid) void loadItems()
-    })
-  }, [loadStatus, loadItems])
+    void loadStatus()
+    return () => itemsAbortRef.current?.abort()
+  }, [loadStatus])
 
-  // 防抖：query 停止输入 300ms 后才触发请求（typeFilter 变化立即生效）
+  // 仅当素材库有效时拉取预览；query 停止输入 300ms 防抖
   useEffect(() => {
     if (!status?.valid) return
-    const timer = window.setTimeout(() => void loadItems(), 300)
+    const timer = window.setTimeout(() => void loadItems(), query ? 300 : 0)
     return () => window.clearTimeout(timer)
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [query])
-
-  useEffect(() => {
-    if (status?.valid) void loadItems()
-  }, [typeFilter]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [status?.valid, typeFilter, query, loadItems])
 
   const handleUpload = async (file: File) => {
     setBusy('upload')
@@ -106,13 +110,17 @@ export function ResumeMaterials({ config, updateConfig }: {
       const body = new FormData()
       body.append('file', file)
       const res = await fetch('/api/resume/materials/upload', { method: 'POST', body })
-      const data = await res.json()
-      if (!res.ok) throw new Error(data.error || '上传失败')
-      setMessage(`已上传：${data.filename}（${data.count} 条素材）`)
+      const data = await res.json().catch(() => null)
+      if (!res.ok) throw new Error(extractApiError(data, '上传失败'))
+      const msg = `已上传：${data.filename}（${data.count} 条素材）`
+      setMessage(msg)
+      toast({ title: msg, tone: 'success' })
       const s = await loadStatus()
       if (s?.valid) await loadItems()
     } catch (err) {
-      setMessage(err instanceof Error ? err.message : '上传失败')
+      const msg = err instanceof Error ? err.message : '上传失败'
+      setMessage(msg)
+      toast({ title: '上传失败', description: msg, tone: 'error' })
     } finally {
       setBusy(null)
       if (fileRef.current) fileRef.current.value = ''
@@ -124,30 +132,38 @@ export function ResumeMaterials({ config, updateConfig }: {
     setMessage('')
     try {
       const res = await fetch('/api/resume/materials/refresh', { method: 'POST' })
-      const data = await res.json()
-      if (!res.ok) throw new Error(data.error || '刷新失败')
-      setMessage(`索引已刷新：${data.count} 条素材`)
+      const data = await res.json().catch(() => null)
+      if (!res.ok) throw new Error(extractApiError(data, '刷新失败'))
+      const msg = `索引已刷新：${data.count} 条素材`
+      setMessage(msg)
+      toast({ title: msg, tone: 'success' })
       await loadStatus()
       await loadItems()
     } catch (err) {
-      setMessage(err instanceof Error ? err.message : '刷新失败')
+      const msg = err instanceof Error ? err.message : '刷新失败'
+      setMessage(msg)
+      toast({ title: '刷新失败', description: msg, tone: 'error' })
     } finally {
       setBusy(null)
     }
   }
 
   const handleDelete = async () => {
-    if (!window.confirm('确定清空素材库吗？XLSX 源文件与索引都会删除（简历底稿不受影响）。')) return
+    setConfirmClearOpen(false)
     setBusy('delete')
     try {
       const res = await fetch('/api/resume/materials', { method: 'DELETE' })
-      const data = await res.json()
-      if (!res.ok) throw new Error(data.error || '删除失败')
-      setMessage('素材库已清空。')
-      setStatus(prev => (prev ? { ...prev, valid: false, count: 0 } : prev))
+      const data = await res.json().catch(() => null)
+      if (!res.ok) throw new Error(extractApiError(data, '删除失败'))
+      const msg = '素材库已清空。'
+      setMessage(msg)
+      toast({ title: msg, tone: 'info' })
+      setStatus(prev => (prev ? { ...prev, valid: false, filename: '', count: 0, stale: false, errors: [] } : prev))
       setItems([])
     } catch (err) {
-      setMessage(err instanceof Error ? err.message : '删除失败')
+      const msg = err instanceof Error ? err.message : '删除失败'
+      setMessage(msg)
+      toast({ title: '删除失败', description: msg, tone: 'error' })
     } finally {
       setBusy(null)
     }
@@ -227,7 +243,7 @@ export function ResumeMaterials({ config, updateConfig }: {
         <Button
           variant="secondary"
           size="sm"
-          disabled={busy !== null || !status?.filename}
+          disabled={busy !== null}
           onClick={() => { window.location.href = '/api/resume/materials/template' }}
         >
           <Download className="mr-2 h-4 w-4" />
@@ -246,7 +262,7 @@ export function ResumeMaterials({ config, updateConfig }: {
           variant="secondary"
           size="sm"
           disabled={busy !== null || !status?.valid}
-          onClick={() => void handleDelete()}
+          onClick={() => setConfirmClearOpen(true)}
           className="text-danger hover:border-danger/40"
         >
           <Trash2 className="mr-2 h-4 w-4" />
@@ -322,6 +338,16 @@ export function ResumeMaterials({ config, updateConfig }: {
         />
         生成定制简历时使用素材库（关闭则只用简历底稿原文）
       </label>
+
+      <ConfirmDialog
+        open={confirmClearOpen}
+        onClose={() => setConfirmClearOpen(false)}
+        onConfirm={() => void handleDelete()}
+        title="清空素材库？"
+        description="XLSX 源文件与本地索引都会被删除，简历底稿与已生成的定制简历不受影响。"
+        confirmLabel="确认清空"
+        variant="danger"
+      />
     </div>
   )
 }

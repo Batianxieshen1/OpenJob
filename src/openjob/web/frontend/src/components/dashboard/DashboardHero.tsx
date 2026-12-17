@@ -9,6 +9,7 @@ interface DashboardHeroProps {
   onOpenCollect: () => void
   onRunMonitor: () => void
   monitorRunning: boolean
+  taskBusy?: boolean
   refreshing: boolean
   onRefresh: () => void
   /** P0-1：今日三个关键数字（可点击入口） */
@@ -16,6 +17,7 @@ interface DashboardHeroProps {
   replyCount: number
   readyToSendCount: number
   onGoConfirm: () => void
+  onGoInbox?: () => void
 }
 
 /**
@@ -93,15 +95,18 @@ export function DashboardHero({
   onOpenCollect,
   onRunMonitor,
   monitorRunning,
+  taskBusy = false,
   refreshing,
   onRefresh,
   pendingCount,
   replyCount,
   readyToSendCount,
   onGoConfirm,
+  onGoInbox,
 }: DashboardHeroProps) {
   const today = new Date().toLocaleDateString('zh-CN', { month: 'long', day: 'numeric', weekday: 'long' })
   const hasPending = pendingCount > 0 || replyCount > 0
+  const goReply = onGoInbox || onGoConfirm
   // 数字从旧值滚动到新值（onetake carry），tabular-nums 防宽度抖动
   const animatedPending = useCountUp(pendingCount)
   const animatedReply = useCountUp(replyCount)
@@ -150,7 +155,7 @@ export function DashboardHero({
           </button>
           <button
             type="button"
-            onClick={onGoConfirm}
+            onClick={goReply}
             className="inline-flex items-center gap-1.5 font-medium text-foreground transition-soft hover:text-primary"
           >
             <span className="font-semibold tabular-nums text-primary">{animatedReply}</span> 个 HR 在等你回复
@@ -164,14 +169,15 @@ export function DashboardHero({
       <div className="relative mt-5 flex items-center gap-2.5">
         {hasPending ? (
           <Button
-            onClick={onGoConfirm}
+            onClick={pendingCount > 0 ? onGoConfirm : goReply}
             className="h-11 rounded-full bg-primary px-6 text-[13px] font-semibold text-white shadow-pop hover:bg-primary/90"
           >
-            查看待处理岗位{pendingCount > 0 ? `（${pendingCount}）` : ''}
+            {pendingCount > 0 ? `查看待处理岗位（${pendingCount}）` : `查看 HR 回复（${replyCount}）`}
           </Button>
         ) : (
           <Button
             onClick={onRunFullFlow}
+            disabled={taskBusy}
             className="h-11 rounded-full bg-primary px-6 text-[13px] font-semibold text-white shadow-pop hover:bg-primary/90"
           >
             开始今日采集
@@ -180,9 +186,10 @@ export function DashboardHero({
         <button
           type="button"
           onClick={onOpenCollect}
+          disabled={taskBusy}
           aria-label="单独采集岗位"
-          title="单独采集岗位"
-          className="h-11 whitespace-nowrap items-center gap-1.5 rounded-full border border-card-border bg-card px-4 text-[13px] font-semibold text-foreground transition-soft hover:-translate-y-px hover:border-primary/50 hover:text-primary active:scale-95 sm:px-5 inline-flex"
+          title={taskBusy ? '当前已有任务运行中，请先停止' : '单独采集岗位'}
+          className="h-11 whitespace-nowrap items-center gap-1.5 rounded-full border border-card-border bg-card px-4 text-[13px] font-semibold text-foreground transition-soft hover:-translate-y-px hover:border-primary/50 hover:text-primary active:scale-95 disabled:pointer-events-none disabled:opacity-50 sm:px-5 inline-flex"
         >
           <Search className="h-4 w-4" />
           <span className="hidden sm:inline">单独采集</span>

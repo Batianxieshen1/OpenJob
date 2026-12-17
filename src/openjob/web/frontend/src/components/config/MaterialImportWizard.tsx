@@ -4,6 +4,7 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Select } from '@/components/ui/select'
 import { Switch } from '@/components/ui/switch'
+import { ConfirmDialog } from '@/components/ui/ConfirmDialog'
 import { cn } from '@/lib/utils'
 
 type MaterialType = 'experience' | 'project' | 'award' | 'student_work' | 'campus_activity' | 'skill_evidence' | 'certification' | 'other'
@@ -40,13 +41,20 @@ export function MaterialImportWizard({ onChanged }: { onChanged: () => void }) {
   const [result, setResult] = useState<{ count: number; excluded: number; ignored: number; warnings: string[] } | null>(null)
   const [resumeAllowed, setResumeAllowed] = useState(true)
   const [priority, setPriority] = useState(3)
+  const [confirmOpen, setConfirmOpen] = useState(false)
   const fileRef = useRef<HTMLInputElement>(null)
   const requests = useRef<Record<string, AbortController>>({})
+  const previewSignatures = useRef<Record<string, string>>({})
+
+  useEffect(() => () => {
+    Object.values(requests.current).forEach(controller => controller.abort())
+  }, [])
 
   const reset = useCallback(() => {
     Object.values(requests.current).forEach(controller => controller.abort())
     requests.current = {}
-    setPhase('idle'); setImportId(''); setSourceSha(''); setSheets([]); setPreviews({}); setLoadingPreview({}); setOnlyErrors({}); setWarnings([]); setError(''); setResult(null); setResumeAllowed(true); setPriority(3)
+    previewSignatures.current = {}
+    setPhase('idle'); setImportId(''); setSourceSha(''); setSheets([]); setPreviews({}); setLoadingPreview({}); setOnlyErrors({}); setWarnings([]); setError(''); setResult(null); setResumeAllowed(true); setPriority(3); setConfirmOpen(false)
     if (fileRef.current) fileRef.current.value = ''
   }, [])
 
@@ -89,16 +97,22 @@ export function MaterialImportWizard({ onChanged }: { onChanged: () => void }) {
     if (phase !== 'mapping') return
     const timer = window.setTimeout(() => {
       sheets.filter(sheet => sheet.include && sheet.header_row && sheet.header_row > 0).forEach(sheet => {
+        const sig = JSON.stringify({ cfg: configPayload(sheet), page: sheet.page, resumeAllowed, priority, importId, sourceSha })
+        if (previewSignatures.current[sheet.name] === sig) return
+        previewSignatures.current[sheet.name] = sig
         requests.current[sheet.name]?.abort()
         const controller = new AbortController(); requests.current[sheet.name] = controller
         setLoadingPreview(current => ({ ...current, [sheet.name]: true }))
         void fetchPreview(sheet, sheet.page, controller.signal).catch(reason => {
-          if ((reason as Error).name !== 'AbortError') setError(reason instanceof Error ? reason.message : '预览失败')
+          if ((reason as Error).name !== 'AbortError') {
+            delete previewSignatures.current[sheet.name]
+            setError(reason instanceof Error ? reason.message : '预览失败')
+          }
         }).finally(() => { if (!controller.signal.aborted) setLoadingPreview(current => ({ ...current, [sheet.name]: false })) })
       })
     }, 300)
     return () => window.clearTimeout(timer)
-  }, [fetchPreview, phase, sheets])
+  }, [fetchPreview, phase, sheets, resumeAllowed, priority, importId, sourceSha])
 
   const handleFile = async (file: File) => {
     if (importId && !(await cancelImport())) return
@@ -139,10 +153,17 @@ export function MaterialImportWizard({ onChanged }: { onChanged: () => void }) {
     if (!preview) return total
     return { valid: total.valid + preview.valid_rows, invalid: total.invalid + preview.invalid_rows, ignored: total.ignored + preview.blank_rows, excluded: total.excluded + preview.excluded_rows }
   }, { valid: 0, invalid: 0, ignored: 0, excluded: 0 }), [previews, sheets])
-  const confirmImport = async () => {
+  const anyPreviewLoading = Object.values(loadingPreview).some(Boolean)
+
+  const requestConfirmImport = () => {
     if (!sheets.some(sheet => sheet.include)) return setError('请至少选择一个 Sheet 导入')
+    if (anyPreviewLoading) return setError('正在更新预览，请稍候完成后再确认导入')
     if (summary.invalid > 0) return setError('仍有未排除的错误行，请修正映射或排除这些行后再确认')
-    if (!window.confirm(`确认用 ${summary.valid} 条素材替换当前正式素材库吗？已排除 ${summary.excluded} 条。`)) return
+    setConfirmOpen(true)
+  }
+
+  const executeConfirmImport = async () => {
+    setConfirmOpen(false)
     setSubmitting(true); setPhase('importing'); setError('')
     try {
       const response = await fetch('/api/resume/materials/confirm', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ import_id: importId, source_sha256: sourceSha, sheets: sheets.map(configPayload), defaults: { resume_allowed: resumeAllowed, priority } }) })
@@ -163,6 +184,14 @@ export function MaterialImportWizard({ onChanged }: { onChanged: () => void }) {
             const rowExcluded = sheet.excluded_rows.includes(row.excel_row)
             return <tr key={row.excel_row} className={cn('border-b border-card-border/70', row.status === 'invalid' && !rowExcluded ? 'bg-danger/5' : rowExcluded ? 'opacity-55' : '')}><td className="px-2 py-1"><input aria-label={`排除第 ${row.excel_row} 行`} type="checkbox" checked={rowExcluded} onChange={event => setExcluded(sheet.name, row.excel_row, event.target.checked)} /></td><td className="px-2 py-1 tabular-nums text-muted">{row.excel_row}</td><td className="px-2 py-1 text-foreground">{row.type}</td><td className="max-w-32 truncate px-2 py-1 text-foreground">{row.title || '—'}</td><td className="max-w-60 truncate px-2 py-1 text-muted">{row.description || '—'}</td><td className={cn('px-2 py-1', row.status === 'invalid' ? 'text-danger' : row.status === 'example' || row.status === 'blank' ? 'text-warning' : 'text-success')}>{row.status === 'valid' ? '有效' : row.status === 'example' ? '示例行' : row.status === 'blank' ? '空白模板行，已忽略' : row.issues.join('；')}</td></tr>
           })}{rows?.length === 0 ? <tr><td colSpan={6} className="px-2 py-3 text-center text-muted">当前页没有符合条件的行</td></tr> : null}</tbody></table><div className="flex min-w-[620px] items-center justify-end gap-2 p-2 text-[11px] text-muted"><span>第 {preview.page} / {preview.total_pages} 页</span><button type="button" aria-label="上一页" className="p-1 disabled:opacity-40" disabled={preview.page <= 1 || isLoading} onClick={() => updateSheet(sheet.name, current => ({ ...current, page: current.page - 1 }))}><ChevronLeft className="h-4 w-4" /></button><button type="button" aria-label="下一页" className="p-1 disabled:opacity-40" disabled={preview.page >= preview.total_pages || isLoading} onClick={() => updateSheet(sheet.name, current => ({ ...current, page: current.page + 1 }))}><ChevronRight className="h-4 w-4" /></button></div></div> : null}</> : <p className="mt-2 text-xs text-muted">此 Sheet 不会写入正式素材库。</p>}</section>
-    })}<div className="flex flex-wrap items-end justify-between gap-3 border-t border-card-border pt-3"><div className="flex flex-wrap items-end gap-3"><label className="flex items-center gap-2 text-xs text-foreground">默认允许用于简历<Switch checked={resumeAllowed} onChange={setResumeAllowed} /></label><label className="w-28 text-xs text-muted">默认优先级<Select value={String(priority)} onChange={event => setPriority(Number(event.target.value))}>{[1, 2, 3, 4, 5].map(value => <option key={value} value={value}>{value}</option>)}</Select></label></div><div className="flex flex-wrap items-center gap-2"><span className="flex items-center gap-1.5 text-[11px] text-muted-3"><ShieldCheck className="h-3.5 w-3.5" />确认后替换正式素材库；source/notes 不会进入 AI</span><Button variant="ghost" size="sm" disabled={submitting} onClick={() => void cancelImport()}>取消</Button><Button size="sm" disabled={submitting || summary.valid === 0} onClick={() => void confirmImport()}>{submitting ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <CheckCircle2 className="mr-2 h-4 w-4" />}{submitting ? '导入中…' : '确认导入'}</Button></div></div></div> : null}
+    })}<div className="flex flex-wrap items-end justify-between gap-3 border-t border-card-border pt-3"><div className="flex flex-wrap items-end gap-3"><label className="flex items-center gap-2 text-xs text-foreground">默认允许用于简历<Switch checked={resumeAllowed} onChange={setResumeAllowed} /></label><label className="w-28 text-xs text-muted">默认优先级<Select value={String(priority)} onChange={event => setPriority(Number(event.target.value))}>{[1, 2, 3, 4, 5].map(value => <option key={value} value={value}>{value}</option>)}</Select></label></div><div className="flex flex-wrap items-center gap-2"><span className="flex items-center gap-1.5 text-[11px] text-muted-3"><ShieldCheck className="h-3.5 w-3.5" />确认后替换正式素材库；source/notes 不会进入 AI</span><Button variant="ghost" size="sm" disabled={submitting} onClick={() => void cancelImport()}>取消</Button><Button size="sm" disabled={submitting || anyPreviewLoading || summary.valid === 0} onClick={requestConfirmImport}>{submitting ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <CheckCircle2 className="mr-2 h-4 w-4" />}{submitting ? '导入中…' : anyPreviewLoading ? '更新预览…' : '确认导入'}</Button></div></div></div> : null}
+    <ConfirmDialog
+      open={confirmOpen}
+      onClose={() => setConfirmOpen(false)}
+      onConfirm={() => void executeConfirmImport()}
+      title="替换正式素材库？"
+      description={`确认用 ${summary.valid} 条有效素材替换当前正式素材库吗？已排除 ${summary.excluded} 条。`}
+      confirmLabel="确认导入"
+    />
   </div>
 }

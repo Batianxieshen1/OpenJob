@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react'
+import { X } from 'lucide-react'
 import { cn } from '@/lib/utils'
 
 type NoticeTone = 'info' | 'success' | 'error'
@@ -22,21 +23,33 @@ export function Notice({
   text,
   tone,
   className,
+  onDismiss,
 }: {
   children?: ReactNode
   /** 便捷用法：直接传通知字符串，自动推断语气 */
   text?: string
   tone?: NoticeTone
   className?: string
+  onDismiss?: () => void
 }) {
   const body = children ?? text ?? ''
   const resolved = tone ?? inferTone(String(body))
   return (
     <div
-      role="status"
-      className={cn('rise-in rounded-card border px-4 py-3 text-sm', tones[resolved], className)}
+      role={resolved === 'error' ? 'alert' : 'status'}
+      className={cn('rise-in flex items-start justify-between gap-3 rounded-card border px-4 py-3 text-sm', tones[resolved], className)}
     >
-      {body}
+      <div className="min-w-0 flex-1">{body}</div>
+      {onDismiss && (
+        <button
+          type="button"
+          onClick={onDismiss}
+          aria-label="关闭提示"
+          className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full opacity-70 transition-opacity hover:opacity-100"
+        >
+          <X className="h-3.5 w-3.5" aria-hidden="true" />
+        </button>
+      )}
     </div>
   )
 }

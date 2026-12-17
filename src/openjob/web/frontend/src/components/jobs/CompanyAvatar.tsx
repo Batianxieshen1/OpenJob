@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 
 /**
  * 公司头像：优先展示采集落盘的 BOSS Logo（/company-logos/ 静态路由），
@@ -15,6 +15,7 @@ export function CompanyAvatar({
   size?: number
 }) {
   const [failed, setFailed] = useState(false)
+  useEffect(() => { setFailed(false) }, [logoPath])
   const filename = logoPath ? logoPath.split('/').pop() : ''
   const src = filename ? `/company-logos/${filename}` : ''
   if (src && !failed) {

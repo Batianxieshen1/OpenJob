@@ -1,8 +1,12 @@
 import { SealStamp } from "@/components/ui/SealStamp"
 import { AnimatedNumber } from "@/components/ui/AnimatedNumber"
 import { Notice } from "@/components/ui/Notice"
+import { Modal } from "@/components/ui/Modal"
+import { ConfirmDialog } from "@/components/ui/ConfirmDialog"
+import { useToast } from "@/components/ui/ToastProvider"
+import { extractApiError } from "@/lib/api"
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { createPortal } from 'react-dom'
+import { useSearchParams } from 'react-router-dom'
 import { useDashboard, type Job } from '@/hooks/useDashboard'
 import { useJobSearch, type JobSortKey, type JobSortOrder } from '@/hooks/useJobSearch'
 import { Button } from '@/components/ui/button'
@@ -11,10 +15,8 @@ import { RecycleBinPanel } from '@/components/dashboard/RecycleBinPanel'
 import { ScoreJobsDialog } from '@/components/dashboard/ScoreJobsDialog'
 import { JobFilterBar } from '@/components/jobs/JobFilterBar'
 import { JobDetailModal } from '@/components/jobs/JobCards'
-import { EmptyState } from '@/components/ui/EmptyState'
-import { hasInvalidSalaryRange, EMPTY_JOB_FILTERS, filterJobs, type JobFilters } from '@/lib/jobFilters'
-import { getStatusLabel } from '@/lib/status'
-import { AlertTriangle, ChevronDown, Download, ExternalLink, Send, Eye, Trash2 } from 'lucide-react'
+import { hasInvalidSalaryRange, EMPTY_JOB_FILTERS, type JobFilters } from '@/lib/jobFilters'
+import { AlertTriangle, ChevronDown, Send, Trash2 } from 'lucide-react'
 
 function ExportMenu({
   onExport,
@@ -33,8 +35,15 @@ function ExportMenu({
     const onDown = (event: MouseEvent) => {
       if (wrapRef.current && !wrapRef.current.contains(event.target as Node)) setOpen(false)
     }
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setOpen(false)
+    }
     document.addEventListener('mousedown', onDown)
-    return () => document.removeEventListener('mousedown', onDown)
+    document.addEventListener('keydown', onKeyDown)
+    return () => {
+      document.removeEventListener('mousedown', onDown)
+      document.removeEventListener('keydown', onKeyDown)
+    }
   }, [open])
   const items: Array<{ scope: 'all' | 'filtered' | 'selected'; label: string; disabled: boolean }> = [
     { scope: 'filtered', label: '导出筛选结果', disabled: !hasFiltered },
@@ -84,15 +93,30 @@ function ExportMenu({
   )
 }
 
+interface PendingConfirmState {
+  title: string
+  description: string
+  confirmLabel: string
+  variant?: 'default' | 'danger'
+  action: () => Promise<void>
+}
 
 export default function JobsPoolPage() {
   const pageSize = 15
+  const [searchParams] = useSearchParams()
+  const { toast } = useToast()
+  const initialStatus = searchParams.get('status') || ''
   const [page, setPage] = useState(0)
-  const [filters, setFilters] = useState<JobFilters>({ ...EMPTY_JOB_FILTERS })
+  const [filters, setFilters] = useState<JobFilters>(() => ({
+    ...EMPTY_JOB_FILTERS,
+    status: initialStatus,
+  }))
   const [selectedIds, setSelectedIds] = useState<string[]>([])
   const [batchApproving, setBatchApproving] = useState(false)
+  const [actionBusy, setActionBusy] = useState(false)
   const [showSeal, setShowSeal] = useState(false)
   const [sealSize, setSealSize] = useState(72)
+  const [confirmState, setConfirmState] = useState<PendingConfirmState | null>(null)
   const [approvePreview, setApprovePreview] = useState<{
     filteredCount: number
     skippedCount: number
@@ -111,15 +135,28 @@ export default function JobsPoolPage() {
   const [recycleLoading, setRecycleLoading] = useState(false)
   const [permanentDeleteIds, setPermanentDeleteIds] = useState<string[]>([])
   const [permanentDeleteAcknowledged, setPermanentDeleteAcknowledged] = useState(false)
-  const { items, total, allTotal, loading, error, refresh: refreshJobs } = useJobSearch(filters, page, pageSize, sortBy, sortOrder)
+  const { items, total, filteredTotal, loading, error, refresh: refreshJobs } = useJobSearch(filters, page, pageSize, sortBy, sortOrder)
   const { workbench: deliveryWorkbench } = useDashboard('workbench')
   const deliveryTask = deliveryWorkbench.task?.mode === 'deliver'
     ? deliveryWorkbench.task
     : deliveryWorkbench.last_task?.mode === 'deliver' ? deliveryWorkbench.last_task : null
 
   useEffect(() => {
+    const paramStatus = searchParams.get('status')
+    if (paramStatus) {
+      setFilters(prev => (prev.status === paramStatus ? prev : { ...prev, status: paramStatus }))
+    }
+  }, [searchParams])
+
+  useEffect(() => {
     setPage(0)
-  }, [filters.query, filters.minScore, filters.salaryMin, filters.salaryMax, filters.status, filters.createdWithin, filters.sourcePlatform, filters.education, filters.recruitmentType])
+  }, [filters.query, filters.minScore, filters.salaryMin, filters.salaryMax, filters.status, filters.createdWithin, filters.sourcePlatform, filters.sourceChannel, filters.education, filters.recruitmentType])
+
+  // 当总条数缩减时自动收拢页码，避免停在空页
+  useEffect(() => {
+    const maxPage = Math.max(0, Math.ceil(total / pageSize) - 1)
+    if (page > maxPage) setPage(maxPage)
+  }, [total, pageSize, page])
 
   const toggleSelected = (jobId: string) => {
     setSelectedIds(previous => previous.includes(jobId) ? previous.filter(id => id !== jobId) : [...previous, jobId])
@@ -179,108 +216,167 @@ export default function JobsPoolPage() {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(payload),
     })
+    const data = await res.json().catch(() => null)
     if (!res.ok) {
-      const data = await res.json().catch(() => ({}))
-      const blocked = Array.isArray(data.blocked)
+      const blocked = Array.isArray(data?.blocked)
         ? data.blocked.map((item: { job_id?: string; reasons?: string[] }) => `${item.job_id || '岗位'}：${(item.reasons || []).join('、')}`).join('；')
         : ''
-      throw new Error([data.error || '岗位操作失败', blocked].filter(Boolean).join('；'))
+      throw new Error([extractApiError(data, '岗位操作失败'), blocked].filter(Boolean).join('；'))
     }
-    return res.json()
+    return data
   }
 
-  const softDelete = async (jobIds: string[]) => {
-    if (!jobIds.length || !window.confirm(`确认将 ${jobIds.length} 个岗位移入回收站吗？岗位不会永久删除。`)) return
+  const runConfirmedAction = async () => {
+    if (!confirmState || actionBusy) return
+    const action = confirmState.action
+    setActionBusy(true)
     try {
-      const result = await postJobAction('/api/jobs/soft-delete', { job_ids: jobIds, confirmed: true })
-      setSelectedIds(previous => previous.filter(id => !jobIds.includes(id)))
-      refreshJobs()
-      await loadRecycleBin()
-      setNotice(`已移入回收站 ${result.affected_count || 0} 条岗位。`)
-    } catch (cause) {
-      setNotice(cause instanceof Error ? cause.message : '移入回收站失败')
+      await action()
+      setConfirmState(null)
+    } finally {
+      setActionBusy(false)
     }
   }
 
-    const approveJob = async (job: Job) => {
-    if (!window.confirm(`确定将「${job.company}｜${job.title}」放行到确认队列吗？AI 评分为 ${job.score ?? 0} 分（低于阈值），放行代表你的人工判断。`)) return
-    try {
-      const res = await fetch(`/api/jobs/${job.id}/approve`, { method: 'POST' })
-      if (!res.ok) {
-        const data = await res.json().catch(() => ({}))
-        throw new Error(data.error || '放行失败')
-      }
-      await refreshJobs?.()
-      setNotice(`已放行 ${job.company}｜${job.title}，去「投递确认」页即可投递。`)
-    } catch (err) {
-      setNotice(err instanceof Error ? err.message : '放行失败')
-    }
+  const softDelete = (jobIds: string[]) => {
+    if (!jobIds.length) return
+    setConfirmState({
+      title: `移入回收站（${jobIds.length} 条）`,
+      description: `确认将这 ${jobIds.length} 个岗位移入回收站吗？岗位与历史记录会保留，不会永久删除。`,
+      confirmLabel: '移入回收站',
+      variant: 'danger',
+      action: async () => {
+        try {
+          const result = await postJobAction('/api/jobs/soft-delete', { job_ids: jobIds, confirmed: true })
+          setSelectedIds(previous => previous.filter(id => !jobIds.includes(id)))
+          refreshJobs()
+          await loadRecycleBin()
+          const msg = `已移入回收站 ${result.affected_count || 0} 条岗位。`
+          setNotice(msg)
+          toast({ title: msg, tone: 'info' })
+        } catch (cause) {
+          const msg = cause instanceof Error ? cause.message : '移入回收站失败'
+          setNotice(msg)
+          toast({ title: '移入回收站失败', description: msg, tone: 'error' })
+        }
+      },
+    })
   }
 
-const markManuallySent = async (job: Job) => {
+  const approveJob = (job: Job) => {
+    setConfirmState({
+      title: '人工放行到确认队列？',
+      description: `确定将「${job.company}｜${job.title}」放行到确认队列吗？AI 评分为 ${job.score ?? 0} 分（低于阈值），放行代表你的人工判断。`,
+      confirmLabel: '确认放行',
+      action: async () => {
+        try {
+          const res = await fetch(`/api/jobs/${encodeURIComponent(job.id)}/approve`, { method: 'POST' })
+          const data = await res.json().catch(() => null)
+          if (!res.ok) throw new Error(extractApiError(data, '放行失败'))
+          refreshJobs()
+          const msg = `已放行 ${job.company}｜${job.title}，去「投递确认」页即可投递。`
+          setNotice(msg)
+          toast({ title: '已放行到确认队列', description: `${job.company}｜${job.title}`, tone: 'success' })
+        } catch (err) {
+          const msg = err instanceof Error ? err.message : '放行失败'
+          setNotice(msg)
+          toast({ title: '放行失败', description: msg, tone: 'error' })
+        }
+      },
+    })
+  }
+
+  const markManuallySent = (job: Job) => {
     if (job.source_platform !== 'zhilian' && job.source_platform !== '51job') return
     const platformLabel = job.source_platform === 'zhilian' ? '智联招聘' : '前程无忧'
-    if (!window.confirm(`请确认：你已经在${platformLabel}完成了这个岗位的投递。此操作只更新 OpenJob 本地记录，不会向平台发送任何内容。`)) return
-    try {
-      const result = await postJobAction('/api/jobs/manual-sent', {
-        job_ids: [job.id],
-        confirmed: true,
-      })
-      refreshJobs()
-      setNotice(
-        result.affected_count
-          ? `已将 ${platformLabel} 岗位标记为“已发送”。`
-          : `该岗位此前已经标记为“已发送”。`
-      )
-    } catch (cause) {
-      setNotice(cause instanceof Error ? cause.message : '标记已发送失败')
-    }
+    setConfirmState({
+      title: `标记「${platformLabel}」岗位为已发送？`,
+      description: `请确认你已经在${platformLabel}完成了这个岗位的投递。此操作只更新 OpenJob 本地台账，不会向平台发送任何内容。`,
+      confirmLabel: '确认已发送',
+      action: async () => {
+        try {
+          const result = await postJobAction('/api/jobs/manual-sent', {
+            job_ids: [job.id],
+            confirmed: true,
+          })
+          refreshJobs()
+          const msg = result.affected_count
+            ? `已将 ${platformLabel} 岗位标记为“已发送”。`
+            : `该岗位此前已经标记为“已发送”。`
+          setNotice(msg)
+          toast({ title: msg, tone: 'success' })
+        } catch (cause) {
+          const msg = cause instanceof Error ? cause.message : '标记已发送失败'
+          setNotice(msg)
+          toast({ title: '标记失败', description: msg, tone: 'error' })
+        }
+      },
+    })
   }
 
-  const deliverSelectedJobs = async () => {
+  const deliverSelectedJobs = () => {
     if (!selectedIds.length) return
-    const count = selectedIds.length
-    if (!window.confirm(`确认投递已选择的 ${count} 个岗位吗？仅 BOSS 岗位可进入发送队列，且仍受发送时间窗口和每日额度限制。`)) return
-    try {
-      const result = await postJobAction('/api/workbench/deliver', { job_ids: selectedIds })
-      setSelectedIds([])
-      refreshJobs()
-      setNotice(
-        result.already_queued_count === count
-          ? `所选 ${count} 个岗位已在当前发送队列中。`
-          : result.queued_count
-            ? `已将 ${result.queued_count} 个岗位追加到当前发送队列。`
-            : `已确认投递 ${count} 个岗位，后端会按安全队列推进。`
-      )
-    } catch (cause) {
-      setNotice(cause instanceof Error ? cause.message : '一键投递失败')
-    }
+    const ids = [...selectedIds]
+    const count = ids.length
+    setConfirmState({
+      title: `投递已选择的 ${count} 个岗位？`,
+      description: `仅 BOSS 岗位可进入发送队列，且仍严格遵守发送时间窗口、每日额度与间隔控制。`,
+      confirmLabel: `确认投递 ${count} 条`,
+      action: async () => {
+        try {
+          const result = await postJobAction('/api/workbench/deliver', { job_ids: ids })
+          setSelectedIds([])
+          refreshJobs()
+          const msg = result.already_queued_count === count
+            ? `所选 ${count} 个岗位已在当前发送队列中。`
+            : result.queued_count
+              ? `已将 ${result.queued_count} 个岗位追加到当前发送队列。`
+              : `已确认投递 ${count} 个岗位，后端会按安全队列推进。`
+          setNotice(msg)
+          toast({ title: msg, tone: 'success' })
+        } catch (cause) {
+          const msg = cause instanceof Error ? cause.message : '一键投递失败'
+          setNotice(msg)
+          toast({ title: '一键投递失败', description: msg, tone: 'error' })
+        }
+      },
+    })
   }
 
-  const bulkApproveSelected = async () => {
+  const bulkApproveSelected = () => {
     if (!selectedIds.length) return
-    const count = selectedIds.length
-    if (!window.confirm(
-      `把已选的 ${count} 个岗位批量放行到确认队列吗？\n\n只对「已过滤」状态的岗位生效——你的判断会覆盖 AI 评分；其他状态的岗位会被跳过并提示原因。`
-    )) return
-    try {
-      const envelope = await postJobAction('/api/jobs/bulk-approve', { job_ids: selectedIds })
-      const result = envelope?.data ?? envelope
-      setSelectedIds([])
-      setSealSize(72)
-      setShowSeal(true)
-      refreshJobs()
-      const skippedCount = Array.isArray(result?.skipped) ? result.skipped.length : 0
-      setNotice(
-        `已放行 ${result?.approved_count ?? 0} 个岗位到确认队列${skippedCount ? `，跳过 ${skippedCount} 个（仅"已过滤"状态可放行）` : ''}。`
-      )
-    } catch (cause) {
-      setNotice(cause instanceof Error ? cause.message : '批量放行失败')
-    }
+    const ids = [...selectedIds]
+    const count = ids.length
+    setConfirmState({
+      title: `批量放行已选的 ${count} 个岗位？`,
+      description: '只对「已过滤」状态的岗位生效——你的判断会覆盖 AI 评分；其他状态的岗位会被自动跳过并提示原因。',
+      confirmLabel: '确认批量放行',
+      action: async () => {
+        try {
+          const envelope = await postJobAction('/api/jobs/bulk-approve', { job_ids: ids })
+          const result = envelope?.data ?? envelope
+          setSelectedIds([])
+          setSealSize(72)
+          setShowSeal(true)
+          refreshJobs()
+          const skippedCount = Array.isArray(result?.skipped) ? result.skipped.length : 0
+          const msg = `已放行 ${result?.approved_count ?? 0} 个岗位到确认队列${skippedCount ? `，跳过 ${skippedCount} 个（仅"已过滤"状态可放行）` : ''}。`
+          setNotice(msg)
+          toast({ title: msg, tone: 'success' })
+        } catch (cause) {
+          const msg = cause instanceof Error ? cause.message : '批量放行失败'
+          setNotice(msg)
+          toast({ title: '批量放行失败', description: msg, tone: 'error' })
+        }
+      },
+    })
   }
 
-  // 收尾：跨页全选 + 筛选结果一键放行（预览评分分布）
-  const filteredInResult = useMemo(() => items.filter(job => job.status === 'filtered').length, [items])
+  // 全量筛选结果中处于「已过滤」状态的岗位数（后端返回真实总数，回退本页数）
+  const filteredInResult = useMemo(
+    () => (filteredTotal !== null ? filteredTotal : items.filter(job => job.status === 'filtered').length),
+    [filteredTotal, items],
+  )
 
   const buildFilterParams = () => {
     const params = new URLSearchParams()
@@ -302,27 +398,29 @@ const markManuallySent = async (job: Job) => {
   // 后端 /api/jobs/search 单页上限 100，分页循环取全量（安全上限 2000 条）
   const fetchFilteredJobs = async (): Promise<Array<{ id: string; status: string; score: number }>> => {
     const all: Array<{ id: string; status: string; score: number }> = []
-    const pageSize = 100
-    for (let offset = 0; offset < 2000; offset += pageSize) {
+    const batchSize = 100
+    for (let offset = 0; offset < 2000; offset += batchSize) {
       const params = buildFilterParams()
-      params.set('limit', String(pageSize))
+      params.set('limit', String(batchSize))
       params.set('offset', String(offset))
       const res = await fetch(`/api/jobs/search?${params.toString()}`, { cache: 'no-store' })
       if (!res.ok) throw new Error('获取筛选结果失败')
       const data = await res.json()
-      const items = (data.items || []) as Array<{ id: string; status: string; score: number }>
-      all.push(...items)
-      if (items.length < pageSize) break
+      const pageItems = (data.items || []) as Array<{ id: string; status: string; score: number }>
+      all.push(...pageItems)
+      if (pageItems.length < batchSize) break
     }
     return all
   }
 
   const selectAllFiltered = async () => {
     try {
-      const items = await fetchFilteredJobs()
-      const ids = items.map(job => job.id)
+      const allItems = await fetchFilteredJobs()
+      const ids = allItems.map(job => job.id)
       setSelectedIds(ids)
-      setNotice(`已全选筛选结果 ${ids.length} 个岗位。`)
+      const msg = `已全选筛选结果 ${ids.length} 个岗位。`
+      setNotice(msg)
+      toast({ title: msg, tone: 'info' })
     } catch (cause) {
       setNotice(cause instanceof Error ? cause.message : '全选失败')
     }
@@ -360,25 +458,40 @@ const markManuallySent = async (job: Job) => {
       setShowSeal(true)
       refreshJobs()
       const skippedCount = Array.isArray(result?.skipped) ? result.skipped.length : 0
-      setNotice(`已放行 ${result?.approved_count ?? 0} 个岗位到确认队列${skippedCount ? `，跳过 ${skippedCount} 个` : ''}。`)
+      const msg = `已放行 ${result?.approved_count ?? 0} 个岗位到确认队列${skippedCount ? `，跳过 ${skippedCount} 个` : ''}。`
+      setNotice(msg)
+      toast({ title: msg, tone: 'success' })
     } catch (cause) {
-      setNotice(cause instanceof Error ? cause.message : '放行失败')
+      const msg = cause instanceof Error ? cause.message : '放行失败'
+      setNotice(msg)
+      toast({ title: '放行失败', description: msg, tone: 'error' })
     } finally {
       setBatchApproving(false)
     }
   }
 
-  const restoreJobs = async (jobIds: string[]) => {
-    if (!jobIds.length || !window.confirm(`确认恢复 ${jobIds.length} 个岗位吗？恢复后不会自动评分或投递。`)) return
-    try {
-      const result = await postJobAction('/api/jobs/restore', { job_ids: jobIds, confirmed: true })
-      setRecycleSelectedIds(previous => previous.filter(id => !jobIds.includes(id)))
-      refreshJobs()
-      await loadRecycleBin()
-      setNotice(`已恢复 ${result.affected_count || 0} 条岗位。`)
-    } catch (cause) {
-      setNotice(cause instanceof Error ? cause.message : '恢复失败')
-    }
+  const restoreJobs = (jobIds: string[]) => {
+    if (!jobIds.length) return
+    setConfirmState({
+      title: `恢复 ${jobIds.length} 个岗位？`,
+      description: '恢复后保留原有状态、评分和历史，不会自动触发 AI 评分或投递。',
+      confirmLabel: '确认恢复',
+      action: async () => {
+        try {
+          const result = await postJobAction('/api/jobs/restore', { job_ids: jobIds, confirmed: true })
+          setRecycleSelectedIds(previous => previous.filter(id => !jobIds.includes(id)))
+          refreshJobs()
+          await loadRecycleBin()
+          const msg = `已恢复 ${result.affected_count || 0} 条岗位。`
+          setNotice(msg)
+          toast({ title: msg, tone: 'success' })
+        } catch (cause) {
+          const msg = cause instanceof Error ? cause.message : '恢复失败'
+          setNotice(msg)
+          toast({ title: '恢复失败', description: msg, tone: 'error' })
+        }
+      },
+    })
   }
 
   const requestPermanentDelete = (jobIds: string[]) => {
@@ -388,7 +501,8 @@ const markManuallySent = async (job: Job) => {
   }
 
   const confirmPermanentDelete = async () => {
-    if (!permanentDeleteIds.length || !permanentDeleteAcknowledged) return
+    if (!permanentDeleteIds.length || !permanentDeleteAcknowledged || actionBusy) return
+    setActionBusy(true)
     try {
       const result = await postJobAction('/api/jobs/permanent-delete', {
         job_ids: permanentDeleteIds,
@@ -399,9 +513,15 @@ const markManuallySent = async (job: Job) => {
       setPermanentDeleteIds([])
       setPermanentDeleteAcknowledged(false)
       await loadRecycleBin()
-      setNotice(`已永久删除 ${result.affected_count || 0} 条岗位。`)
+      const msg = `已永久删除 ${result.affected_count || 0} 条岗位。`
+      setNotice(msg)
+      toast({ title: msg, tone: 'info' })
     } catch (cause) {
-      setNotice(cause instanceof Error ? cause.message : '永久删除失败')
+      const msg = cause instanceof Error ? cause.message : '永久删除失败'
+      setNotice(msg)
+      toast({ title: '永久删除失败', description: msg, tone: 'error' })
+    } finally {
+      setActionBusy(false)
     }
   }
 
@@ -422,12 +542,15 @@ const markManuallySent = async (job: Job) => {
             status: filters.status,
             created_within: filters.createdWithin,
             source_platform: filters.sourcePlatform,
+            source_channel: filters.sourceChannel,
+            education: filters.education,
+            recruitment_type: filters.recruitmentType,
           } : {},
         }),
       })
       if (!res.ok) {
-        const data = await res.json().catch(() => ({}))
-        throw new Error(data.error || '导出失败')
+        const data = await res.json().catch(() => null)
+        throw new Error(extractApiError(data, '导出失败'))
       }
       const blob = await res.blob()
       const disposition = res.headers.get('Content-Disposition') || ''
@@ -437,11 +560,15 @@ const markManuallySent = async (job: Job) => {
       anchor.href = url
       anchor.download = filename
       anchor.click()
-      window.URL.revokeObjectURL(url)
+      window.setTimeout(() => window.URL.revokeObjectURL(url), 1000)
       const exportedCount = Number(res.headers.get('X-Exported-Count'))
-      setNotice(`已导出 ${Number.isFinite(exportedCount) ? exportedCount : 0} 条岗位。`)
+      const msg = `已导出 ${Number.isFinite(exportedCount) ? exportedCount : 0} 条岗位。`
+      setNotice(msg)
+      toast({ title: msg, tone: 'success' })
     } catch (cause) {
-      setNotice(cause instanceof Error ? cause.message : '导出失败')
+      const msg = cause instanceof Error ? cause.message : '导出失败'
+      setNotice(msg)
+      toast({ title: '导出失败', description: msg, tone: 'error' })
     }
   }
 
@@ -456,95 +583,155 @@ const markManuallySent = async (job: Job) => {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ options }),
     })
-    const data = await res.json().catch(() => ({}))
+    const data = await res.json().catch(() => null)
     if (!res.ok) {
-      const checks = Array.isArray(data.messages) ? data.messages.join('；') : ''
-      throw new Error([data.error || '启动评分失败', checks].filter(Boolean).join('：'))
+      const checks = Array.isArray(data?.messages) ? data.messages.join('；') : ''
+      throw new Error([extractApiError(data, '启动评分失败'), checks].filter(Boolean).join('：'))
     }
-    setNotice(`独立评分已启动，共 ${data.run?.remaining_job_ids?.length || 0} 个岗位。`)
+    const msg = `独立评分已启动，共 ${data?.run?.remaining_job_ids?.length || 0} 个岗位。`
+    setNotice(msg)
+    toast({ title: msg, tone: 'success' })
   }
 
-  const startQuickScoring = async () => {
-    if (!window.confirm('将对岗位池中所有未评分或评分失败的岗位启动 AI 评分，可能产生模型费用，是否继续？')) return
-    setQuickScoring(true)
-    try {
-      await startScoring({ scope: 'pending', limit: null, job_ids: [], force_rescore: false })
-    } catch (cause) {
-      setNotice(cause instanceof Error ? cause.message : '启动 AI 评分失败')
-    } finally {
-      setQuickScoring(false)
-    }
+  const startQuickScoring = () => {
+    setConfirmState({
+      title: '启动一键 AI 评分？',
+      description: '将对岗位池中所有未评分或评分失败的岗位启动 AI 评分，可能产生模型 API 费用。',
+      confirmLabel: '开始评分',
+      action: async () => {
+        setQuickScoring(true)
+        try {
+          await startScoring({ scope: 'pending', limit: null, job_ids: [], force_rescore: false })
+        } catch (cause) {
+          const msg = cause instanceof Error ? cause.message : '启动 AI 评分失败'
+          setNotice(msg)
+          toast({ title: '启动 AI 评分失败', description: msg, tone: 'error' })
+        } finally {
+          setQuickScoring(false)
+        }
+      },
+    })
   }
 
-  {showSeal && <SealStamp size={sealSize} onDone={() => setShowSeal(false)} />}
-  // 放行预览弹窗：portal 提为变量，主视图与回收站两个分支都可渲染
-  //（此前渲染在回收站分支早返回内，主视图点「放行筛选结果」看不到弹窗）
-  const approvePreviewDialog = approvePreview && createPortal(
-    <div className="overlay-in veil fixed inset-0 z-[90] flex items-center justify-center p-4 backdrop-blur-sm" onMouseDown={event => { if (event.target === event.currentTarget && !batchApproving) setApprovePreview(null) }}>
-      <div role="dialog" aria-modal="true" aria-label="放行筛选结果确认" className="pop-in w-full max-w-lg rounded-overlay border border-card-border bg-card p-6 shadow-pop">
-        <h3 className="t-h2">批量放行筛选结果</h3>
-        <ul className="mt-4 space-y-2 text-sm">
-          <li>筛选结果共 <span className="font-semibold tabular-nums">{approvePreview.filteredCount + approvePreview.skippedCount}</span> 个岗位</li>
-          <li>其中「已过滤」待放行：<span className="font-semibold text-primary tabular-nums">{approvePreview.filteredCount}</span> 个（你的判断覆盖 AI 评分）</li>
-          <li>将被跳过（非已过滤状态）：<span className="tabular-nums">{approvePreview.skippedCount}</span> 个</li>
-        </ul>
-        {approvePreview.scoreBuckets.length > 0 && (
-          <div className="mt-4 rounded-2xl border border-card-border bg-surface-hover p-3">
-            <div className="text-xs font-bold text-muted">放行岗位评分分布</div>
-            <div className="mt-2 flex flex-wrap gap-2 text-xs">
-              {approvePreview.scoreBuckets.map(bucket => (
-                <span key={bucket.label} className="rounded-full border border-card-border bg-card px-2.5 py-1">
-                  {bucket.label}：<span className="font-semibold tabular-nums">{bucket.count}</span> 个
-                </span>
-              ))}
-            </div>
-            <p className="mt-2 text-xs leading-5 text-muted">低分岗位放行后仍走正常流程：生成招呼语 → 你确认 → 才发送。</p>
-          </div>
+  const sharedOverlays = (
+    <>
+      {showSeal && <SealStamp size={sealSize} onDone={() => setShowSeal(false)} />}
+      <ConfirmDialog
+        open={confirmState !== null}
+        onClose={() => { if (!actionBusy) setConfirmState(null) }}
+        onConfirm={() => void runConfirmedAction()}
+        title={confirmState?.title || ''}
+        description={confirmState?.description || ''}
+        confirmLabel={confirmState?.confirmLabel || '确认'}
+        variant={confirmState?.variant}
+        busy={actionBusy}
+      />
+      <Modal
+        open={approvePreview !== null}
+        onClose={() => { if (!batchApproving) setApprovePreview(null) }}
+        title="批量放行筛选结果"
+        ariaLabel="放行筛选结果确认"
+        closeOnBackdrop={!batchApproving}
+        closeOnEscape={!batchApproving}
+        maxWidthClass="max-w-lg"
+        footer={
+          approvePreview ? (
+            <>
+              <Button variant="secondary" size="sm" disabled={batchApproving} onClick={() => setApprovePreview(null)}>再看看</Button>
+              <Button size="sm" disabled={batchApproving || approvePreview.filteredCount === 0} onClick={() => void confirmApprovePreview()}>
+                {batchApproving ? '放行中…' : `确认放行 ${approvePreview.filteredCount} 个岗位`}
+              </Button>
+            </>
+          ) : undefined
+        }
+      >
+        {approvePreview && (
+          <>
+            <ul className="space-y-2 text-sm">
+              <li>筛选结果共 <span className="font-semibold tabular-nums">{approvePreview.filteredCount + approvePreview.skippedCount}</span> 个岗位</li>
+              <li>其中「已过滤」待放行：<span className="font-semibold text-primary tabular-nums">{approvePreview.filteredCount}</span> 个（你的判断覆盖 AI 评分）</li>
+              <li>将被跳过（非已过滤状态）：<span className="tabular-nums">{approvePreview.skippedCount}</span> 个</li>
+            </ul>
+            {approvePreview.scoreBuckets.length > 0 && (
+              <div className="mt-4 rounded-2xl border border-card-border bg-surface-hover p-3">
+                <div className="text-xs font-bold text-muted">放行岗位评分分布</div>
+                <div className="mt-2 flex flex-wrap gap-2 text-xs">
+                  {approvePreview.scoreBuckets.map(bucket => (
+                    <span key={bucket.label} className="rounded-full border border-card-border bg-card px-2.5 py-1">
+                      {bucket.label}：<span className="font-semibold tabular-nums">{bucket.count}</span> 个
+                    </span>
+                  ))}
+                </div>
+                <p className="mt-2 text-xs leading-5 text-muted">低分岗位放行后仍走正常流程：生成招呼语 → 你确认 → 才发送。</p>
+              </div>
+            )}
+          </>
         )}
-        <div className="mt-6 flex justify-end gap-3">
-          <Button variant="secondary" size="sm" disabled={batchApproving} onClick={() => setApprovePreview(null)}>再看看</Button>
-          <Button size="sm" disabled={batchApproving} onClick={() => void confirmApprovePreview()}>
-            {batchApproving ? '放行中…' : `确认放行 ${approvePreview.filteredCount} 个岗位`}
-          </Button>
+      </Modal>
+      <Modal
+        open={permanentDeleteIds.length > 0}
+        onClose={() => { if (!actionBusy) setPermanentDeleteIds([]) }}
+        ariaLabel="确认永久删除"
+        closeOnBackdrop={!actionBusy}
+        closeOnEscape={!actionBusy}
+        maxWidthClass="max-w-lg"
+        className="border-danger/30"
+        showCloseButton={false}
+        footer={
+          <>
+            <Button variant="secondary" size="sm" disabled={actionBusy} onClick={() => setPermanentDeleteIds([])}>取消</Button>
+            <Button variant="destructive" size="sm" disabled={!permanentDeleteAcknowledged || actionBusy} onClick={() => void confirmPermanentDelete()}>
+              {actionBusy ? '删除中…' : '永久删除'}
+            </Button>
+          </>
+        }
+      >
+        <div className="flex items-start gap-3">
+          <AlertTriangle className="mt-0.5 h-6 w-6 shrink-0 text-danger" />
+          <div>
+            <h3 className="t-h2">确认永久删除</h3>
+            <p className="mt-2 text-sm leading-6 text-muted">
+              将永久删除 {permanentDeleteIds.length} 条岗位及其历史，无法恢复。存在发送或回复证据的岗位会被后端拒绝删除。
+            </p>
+          </div>
         </div>
-      </div>
-    </div>,
-    document.body,
+        <label className="mt-5 flex cursor-pointer items-start gap-3 rounded-2xl border border-danger/20 bg-danger/10 p-3 text-sm font-bold">
+          <input
+            type="checkbox"
+            checked={permanentDeleteAcknowledged}
+            onChange={event => setPermanentDeleteAcknowledged(event.target.checked)}
+            className="mt-0.5 h-4 w-4 accent-danger"
+          />
+          <span>我确认永久删除，并了解此操作无法撤销。</span>
+        </label>
+      </Modal>
+    </>
   )
 
   if (showRecycleBin) {
     return (
-      <div className="space-y-3">
+      <div className="mx-auto max-w-[1440px] space-y-3">
         <div className="flex items-center justify-between">
           <Button variant="ghost" size="sm" onClick={() => setShowRecycleBin(false)}>返回岗位池</Button>
           <Button variant="secondary" size="sm" onClick={() => void loadRecycleBin()} disabled={recycleLoading}>刷新回收站</Button>
         </div>
-        {notice && <Notice text={notice} className="rounded-xl" />}
+        {notice && <Notice text={notice} onDismiss={() => setNotice('')} className="rounded-xl" />}
         <RecycleBinPanel
           jobs={recycleJobs}
           selectedIds={recycleSelectedIds}
           loading={recycleLoading}
           onToggleSelected={id => setRecycleSelectedIds(previous => previous.includes(id) ? previous.filter(item => item !== id) : [...previous, id])}
           onSelectAll={setRecycleSelectedIds}
-          onRestore={ids => void restoreJobs(ids)}
+          onRestore={ids => restoreJobs(ids)}
           onPermanentDelete={requestPermanentDelete}
         />
-        {approvePreviewDialog}
-        {permanentDeleteIds.length > 0 && (
-          <div className="overlay-in veil fixed inset-0 z-50 flex items-center justify-center p-4" role="dialog" aria-modal="true">
-            <div className="pop-in w-full max-w-lg rounded-overlay border border-danger/30 bg-card p-6 shadow-pop">
-              <div className="flex items-start gap-3"><AlertTriangle className="mt-0.5 h-6 w-6 shrink-0 text-danger" /><div><h3 className="t-h2">确认永久删除</h3><p className="mt-2 text-sm leading-6 text-muted">将永久删除 {permanentDeleteIds.length} 条岗位及其历史，无法恢复。存在发送或回复证据的岗位会被后端拒绝删除。</p></div></div>
-              <label className="mt-5 flex cursor-pointer items-start gap-3 rounded-2xl border border-danger/20 bg-danger/10 p-3 text-sm font-bold"><input type="checkbox" checked={permanentDeleteAcknowledged} onChange={event => setPermanentDeleteAcknowledged(event.target.checked)} className="mt-0.5 h-4 w-4 accent-danger" /><span>我确认永久删除，并了解此操作无法撤销。</span></label>
-              <div className="mt-6 flex justify-end gap-3"><Button variant="secondary" size="sm" onClick={() => setPermanentDeleteIds([])}>取消</Button><Button variant="destructive" size="sm" disabled={!permanentDeleteAcknowledged} onClick={() => void confirmPermanentDelete()}>永久删除</Button></div>
-            </div>
-          </div>
-        )}
+        {sharedOverlays}
       </div>
     )
   }
 
   return (
-    <div className="rounded-overlay border border-card-border bg-card p-5">
+    <div className="mx-auto max-w-[1440px] rounded-overlay border border-card-border bg-card p-5">
       <div className="mb-4 flex items-center justify-between">
         <div>
           <h1 className="t-h1 hidden lg:block">岗位池</h1>
@@ -561,6 +748,7 @@ const markManuallySent = async (job: Job) => {
         invalidSalary={hasInvalidSalaryRange(filters)}
         showStatus
         showSource
+        showSourceChannel
       />
       <div className="mb-4 flex flex-wrap items-center gap-x-4 gap-y-2 text-xs">
         {/* 选择组（窄屏与「更多」同排：order 1 / 2） */}
@@ -576,11 +764,11 @@ const markManuallySent = async (job: Job) => {
         {selectedIds.length > 0 && (
           <div className="rise-in order-4 flex w-full flex-wrap items-center gap-2 rounded-xl border border-primary/30 bg-accent-soft/50 px-3 py-1.5 sm:order-3 sm:w-auto">
             <span className="font-bold text-primary">已选 {selectedIds.length} 条</span>
-            <Button size="sm" onClick={() => void bulkApproveSelected()}>放行到确认队列</Button>
-            <Button size="sm" variant="secondary" disabled={!selectedIds.length} onClick={() => void deliverSelectedJobs()}>
+            <Button size="sm" onClick={bulkApproveSelected}>放行到确认队列</Button>
+            <Button size="sm" variant="secondary" disabled={!selectedIds.length} onClick={deliverSelectedJobs}>
               <Send className="mr-1 h-3.5 w-3.5" />BOSS 一键投递已选
             </Button>
-            <Button variant="destructive" size="sm" onClick={() => void softDelete(selectedIds)}>移入回收站</Button>
+            <Button variant="destructive" size="sm" onClick={() => softDelete(selectedIds)}>移入回收站</Button>
           </div>
         )}
         {filteredInResult > 0 && !selectedIds.length && (
@@ -590,7 +778,7 @@ const markManuallySent = async (job: Job) => {
         )}
         {/* 更多：低频分析/输出操作。桌面展开；移动端收进“更多”菜单，避免工具栏堆成 5 行 */}
         <div className="order-2 ml-auto flex flex-wrap items-center gap-2 sm:order-4">
-          <Button variant="ghost" size="sm" className="hidden sm:inline-flex" onClick={() => void startQuickScoring()} disabled={quickScoring || !total}>
+          <Button variant="ghost" size="sm" className="hidden sm:inline-flex" onClick={startQuickScoring} disabled={quickScoring || !total}>
             {quickScoring ? '评分中…' : '一键 AI 评分'}
           </Button>
           <Button variant="ghost" size="sm" className="hidden sm:inline-flex" onClick={() => setShowScoreDialog(true)}>评分选项</Button>
@@ -604,7 +792,7 @@ const markManuallySent = async (job: Job) => {
                 {
                   label: quickScoring ? '评分中…' : '一键 AI 评分',
                   disabled: quickScoring || !total,
-                  run: () => void startQuickScoring(),
+                  run: () => startQuickScoring(),
                 },
                 { label: '评分选项', disabled: false, run: () => setShowScoreDialog(true) },
                 { label: `回收站（${recycleJobs.length}）`, disabled: false, run: () => { setShowRecycleBin(true); void loadRecycleBin() } },
@@ -629,7 +817,7 @@ const markManuallySent = async (job: Job) => {
           </details>
         </div>
       </div>
-      {notice && <Notice text={notice} className="mb-4 rounded-xl" />}
+      {notice && <Notice text={notice} onDismiss={() => setNotice('')} className="mb-4 rounded-xl" />}
       {deliveryTask && (
         <div className="mb-4 rounded-2xl border border-card-border bg-surface-hover p-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
@@ -647,7 +835,7 @@ const markManuallySent = async (job: Job) => {
           </div>
         </div>
       )}
-      {error && <div className="mb-4 rounded-xl border border-danger/20 bg-danger/10 px-4 py-3 text-sm text-danger">{error}</div>}
+      {error && <div role="alert" className="mb-4 rounded-xl border border-danger/20 bg-danger/10 px-4 py-3 text-sm text-danger">{error}</div>}
       <JobsTable
         refreshKey={JSON.stringify(filters)}
         jobs={items}
@@ -657,17 +845,17 @@ const markManuallySent = async (job: Job) => {
         onPageChange={setPage}
         selectedIds={selectedIds}
         onToggleSelected={toggleSelected}
-        onSoftDelete={job => void softDelete([job.id])}
-        onMarkManuallySent={job => void markManuallySent(job)}
-        onApprove={job => void approveJob(job)}
+        onSoftDelete={job => softDelete([job.id])}
+        onMarkManuallySent={job => markManuallySent(job)}
+        onApprove={job => approveJob(job)}
         onDetail={job => setDetailJob(job)}
         loading={loading}
         sortBy={sortBy}
         sortOrder={sortOrder}
         onSortChange={changeSort}
       />
-      {detailJob && <JobDetailModal job={detailJob} onClose={() => setDetailJob(null)} />}
-      {approvePreviewDialog}
+      {detailJob && <JobDetailModal job={detailJob} onClose={() => setDetailJob(null)} onMutated={refreshJobs} />}
+      {sharedOverlays}
       <ScoreJobsDialog
         open={showScoreDialog}
         selectedJobIds={selectedIds}

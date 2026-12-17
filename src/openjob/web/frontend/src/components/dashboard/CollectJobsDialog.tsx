@@ -4,6 +4,7 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Select } from '@/components/ui/select'
 import { Switch } from '@/components/ui/switch'
+import { Modal } from '@/components/ui/Modal'
 import type { WorkbenchTask } from '@/hooks/useDashboard'
 
 type PlatformId = 'boss' | 'zhilian' | '51job'
@@ -31,8 +32,9 @@ interface CollectJobsDialogProps {
   open: boolean
   mode?: 'collect' | 'full'
   activeTask: WorkbenchTask | null
+  submitting?: boolean
   onClose: () => void
-  onStart: (options: Record<string, unknown>) => void
+  onStart: (options: Record<string, unknown>) => Promise<string | null> | void
 }
 
 const initialDrafts: Record<PlatformId, PlatformDraft> = {
@@ -101,13 +103,19 @@ function draftFromConfig(config: Record<string, any> | null, platform: PlatformI
   }
 }
 
-export function CollectJobsDialog({ open, mode = 'collect', activeTask, onClose, onStart }: CollectJobsDialogProps) {
+export function CollectJobsDialog({ open, mode = 'collect', activeTask, submitting = false, onClose, onStart }: CollectJobsDialogProps) {
   const [drafts, setDrafts] = useState(initialDrafts)
   const [order, setOrder] = useState<PlatformId[]>(['boss'])
   const [autoScore, setAutoScore] = useState(false)
   const [error, setError] = useState('')
+  const [localSubmitting, setLocalSubmitting] = useState(false)
   const [zhilianCities, setZhilianCities] = useState<PlatformCityOption[]>([])
   const [job51Cities, setJob51Cities] = useState<PlatformCityOption[]>([])
+  const busy = submitting || localSubmitting
+
+  useEffect(() => {
+    if (open) setError('')
+  }, [open])
 
   useEffect(() => {
     if (!open) return
@@ -188,7 +196,8 @@ export function CollectJobsDialog({ open, mode = 'collect', activeTask, onClose,
     })
   }
 
-  const start = () => {
+  const start = async () => {
+    if (busy) return
     if (!enabledOrder.length) {
       setError('至少勾选一个平台。')
       return
@@ -232,20 +241,36 @@ export function CollectJobsDialog({ open, mode = 'collect', activeTask, onClose,
         } : {}),
       }
     }
-    onStart({ platform_order: enabledOrder, auto_score: mode === 'full' ? true : autoScore, platforms })
+    setError('')
+    setLocalSubmitting(true)
+    try {
+      const inlineError = await onStart({ platform_order: enabledOrder, auto_score: mode === 'full' ? true : autoScore, platforms })
+      if (typeof inlineError === 'string' && inlineError) {
+        setError(inlineError)
+      }
+    } finally {
+      setLocalSubmitting(false)
+    }
   }
 
   return (
-    <div className="overlay-in veil fixed inset-0 z-50 flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-label="岗位采集">
-      <div className="pop-in max-h-[92vh] w-full max-w-4xl overflow-y-auto rounded-overlay border border-card-border bg-card p-6 shadow-pop">
-        <div className="flex items-start justify-between gap-4">
-          <div>
-            <div className="text-xs font-semibold tracking-[0.18em] text-primary">COLLECT JOBS</div>
-            <h2 className="mt-1 text-2xl font-semibold">{mode === 'full' ? '全流程采集设置' : '岗位采集'}</h2>
-            <p className="mt-1 text-sm leading-6 text-muted">平台会按队列严格串行执行；每个平台只设置最大页数和排序。</p>
-          </div>
-          <Button variant="ghost" size="sm" onClick={onClose} aria-label="关闭"><X className="h-5 w-5" /></Button>
+    <Modal
+      open={open}
+      onClose={() => { if (!busy) onClose() }}
+      ariaLabel="岗位采集"
+      closeOnBackdrop={!busy}
+      closeOnEscape={!busy}
+      maxWidthClass="max-w-4xl"
+      showCloseButton={false}
+    >
+      <div className="flex items-start justify-between gap-4">
+        <div>
+          <div className="text-xs font-semibold tracking-[0.18em] text-primary">COLLECT JOBS</div>
+          <h2 className="mt-1 text-2xl font-semibold">{mode === 'full' ? '全流程采集设置' : '岗位采集'}</h2>
+          <p className="mt-1 text-sm leading-6 text-muted">平台会按队列严格串行执行；每个平台只设置最大页数和排序。</p>
         </div>
+        <Button variant="ghost" size="sm" disabled={busy} onClick={onClose} aria-label="关闭"><X className="h-5 w-5" /></Button>
+      </div>
 
         {activeTask?.progress?.platforms && (
           <div className="mt-4 rounded-2xl border border-primary/20 bg-accent-soft p-4">
@@ -357,9 +382,13 @@ export function CollectJobsDialog({ open, mode = 'collect', activeTask, onClose,
         </div>
 
         <label className="mt-4 flex items-center justify-between rounded-2xl border border-card-border bg-card p-4"><div><div className="text-sm font-semibold">{mode === 'full' ? '全流程自动评分' : '采集后自动评分'}</div><p className="mt-1 text-xs leading-5 text-muted">{mode === 'full' ? '全流程必须先评分；评分后进入人工确认，再按平台适配器执行招呼和监测。' : '默认关闭；开启后只评分本轮新增岗位，评分结束即停止，不发送消息、不投递、不监测。'}</p></div><Switch checked={mode === 'full' || autoScore} onChange={mode === 'full' ? () => undefined : setAutoScore} disabled={mode === 'full'} /></label>
-        {error && <div className="mt-3 rounded-xl bg-danger/10 px-3 py-2 text-sm text-danger">{error}</div>}
-        <div className="mt-5 flex justify-end gap-2"><Button variant="secondary" onClick={onClose}>取消</Button><Button onClick={start} disabled={Boolean(activeTask)}>{mode === 'full' ? '开始全流程' : '开始采集'}</Button></div>
-      </div>
-    </div>
+        {error && <div role="alert" className="mt-3 rounded-xl border border-danger/30 bg-danger/10 px-3 py-2 text-sm text-danger">{error}</div>}
+        <div className="mt-5 flex justify-end gap-2">
+          <Button variant="secondary" disabled={busy} onClick={onClose}>取消</Button>
+          <Button onClick={() => void start()} disabled={Boolean(activeTask) || busy}>
+            {busy ? '预检启动中…' : mode === 'full' ? '开始全流程' : '开始采集'}
+          </Button>
+        </div>
+    </Modal>
   )
 }

@@ -5,10 +5,13 @@ import { Select } from '@/components/ui/select'
 import { Switch } from '@/components/ui/switch'
 import { Slider } from '@/components/ui/slider'
 import { TagsInput } from '@/components/ui/tags-input'
+import { ConfirmDialog } from '@/components/ui/ConfirmDialog'
+import { useToast } from '@/components/ui/ToastProvider'
+import { extractApiError } from '@/lib/api'
 import { CityMultiSelect, type CityOption } from '@/components/config/CityMultiSelect'
 import { BaseResumes } from '@/components/config/BaseResumes'
 import { ResumeMaterials } from '@/components/config/ResumeMaterials'
-import { Card, CardHeader, CardTitle, CardContent } from '@/components/ui/card'
+import { Card } from '@/components/ui/card'
 import { Save, RotateCcw, Upload, Trash2, ChevronDown, ChevronRight, Compass, CheckCircle2, Circle, RefreshCw } from 'lucide-react'
 import { useState, useEffect } from 'react'
 import { useSearchParams } from 'react-router-dom'
@@ -54,7 +57,8 @@ const SCHEDULE_PLATFORMS: Array<{ id: PlatformId; label: string }> = [
 ]
 
 export default function ConfigPage() {
-  const { config, schema, loading, saving, dirty, error, message, updateConfig, saveConfig, resetConfig } = useConfig()
+  const { config, loading, saving, dirty, error, message, updateConfig, saveConfig, resetConfig } = useConfig()
+  const { toast } = useToast()
   const [searchParams] = useSearchParams()
   const requestedSection = searchParams.get('section')
   const [expandedSections, setExpandedSections] = useState<Record<string, boolean>>(() => ({
@@ -71,8 +75,24 @@ export default function ConfigPage() {
     }, 120)
     return () => window.clearTimeout(timer)
   }, [requestedSection, loading])
+
+  // 未保存更改防误关闭提示
+  useEffect(() => {
+    if (!dirty) return
+    const onBeforeUnload = (event: BeforeUnloadEvent) => {
+      event.preventDefault()
+      event.returnValue = ''
+    }
+    window.addEventListener('beforeunload', onBeforeUnload)
+    return () => window.removeEventListener('beforeunload', onBeforeUnload)
+  }, [dirty])
+
   const [resumeInfo, setResumeInfo] = useState<any>(null)
   const [resumeUploadError, setResumeUploadError] = useState('')
+  const [resumeDragging, setResumeDragging] = useState(false)
+  const [confirmDeleteResume, setConfirmDeleteResume] = useState(false)
+  const [confirmResetOpen, setConfirmResetOpen] = useState(false)
+  const [pendingAiService, setPendingAiService] = useState<AiService | null>(null)
   const [aiTest, setAiTest] = useState<{ testing: boolean; ok?: boolean; message?: string }>({ testing: false })
   const [cityOptions, setCityOptions] = useState<CityOption[]>([])
   const [zhilianCityOptions, setZhilianCityOptions] = useState<CityOption[]>([])
@@ -126,7 +146,10 @@ export default function ConfigPage() {
   }, [])
 
   useEffect(() => {
-    fetch('/api/resume').then(r => r.json()).then(setResumeInfo).catch(() => {})
+    fetch('/api/resume', { cache: 'no-store' })
+      .then(async r => (r.ok ? r.json() : null))
+      .then(data => { if (data && data.filename) setResumeInfo(data); else setResumeInfo(null) })
+      .catch(() => {})
     fetch('/api/cities', { cache: 'no-store' })
       .then(r => r.json())
       .then(data => {
@@ -159,36 +182,48 @@ export default function ConfigPage() {
     }, 60)
   }
 
-  const handleResumeUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0]
-    if (!file) return
+  const uploadResumeFile = async (file: File) => {
     setResumeUploadError('')
     const form = new FormData()
     form.append('file', file)
     try {
       const res = await fetch('/api/resume/upload', { method: 'POST', body: form })
-      const data = await res.json()
-      if (!res.ok || !data.success) {
-        setResumeUploadError(data.error || '简历上传失败')
+      const data = await res.json().catch(() => null)
+      if (!res.ok || !data?.success) {
+        setResumeUploadError(extractApiError(data, '简历上传失败'))
         return
       }
       setResumeInfo({ filename: data.filename, size: data.size, path: data.path })
       updateConfig('profile.resume_path', data.path)
+      toast({ title: `已上传简历：${data.filename}`, tone: 'success' })
     } catch {
       setResumeUploadError('网络错误，简历上传失败')
-    } finally {
-      e.target.value = ''
     }
   }
 
+  const handleResumeUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0]
+    e.target.value = ''
+    if (!file) return
+    await uploadResumeFile(file)
+  }
+
   const handleResumeDelete = async () => {
-    const res = await fetch('/api/resume', { method: 'DELETE' })
-    if (!res.ok) {
-      setResumeUploadError('简历删除失败，请重试')
-      return
+    setConfirmDeleteResume(false)
+    setResumeUploadError('')
+    try {
+      const res = await fetch('/api/resume', { method: 'DELETE' })
+      const data = await res.json().catch(() => null)
+      if (!res.ok) {
+        setResumeUploadError(extractApiError(data, '简历删除失败，请重试'))
+        return
+      }
+      setResumeInfo(null)
+      updateConfig('profile.resume_path', '')
+      toast({ title: '已删除简历文件', tone: 'info' })
+    } catch {
+      setResumeUploadError('网络错误，简历删除失败，请重试')
     }
-    setResumeInfo(null)
-    updateConfig('profile.resume_path', '')
   }
 
   const handleAiTest = async () => {
@@ -211,16 +246,8 @@ export default function ConfigPage() {
     }
   }
 
-  const handleAiServiceChange = (service: AiService) => {
-    const currentService = (config?.ai?.service || (config?.ai?.provider === 'openai_compatible' ? 'custom' : 'anthropic')) as AiService
-    if (service === currentService) return
-    if (
-      (config?.ai?.api_key || config?.ai?.api_key_masked || config?.ai?.auth_token_masked)
-      && !window.confirm('切换 AI 服务商会清除当前保存的 AI 凭证，是否继续？')
-    ) {
-      return
-    }
-    const preset = AI_SERVICES[service]
+  const applyAiServiceChange = (service: AiService) => {
+    const preset = AI_SERVICES[service] ?? AI_SERVICES.custom
     updateConfig('ai.service', service)
     updateConfig('ai.provider', preset.provider)
     updateConfig('ai.base_url', preset.baseUrl)
@@ -230,6 +257,17 @@ export default function ConfigPage() {
     updateConfig('ai.auth_token_masked', '')
     updateConfig('ai.clear_credentials', true)
     setAiTest({ testing: false })
+  }
+
+  const handleAiServiceChange = (service: AiService) => {
+    const rawService = config?.ai?.service || (config?.ai?.provider === 'openai_compatible' ? 'custom' : 'anthropic')
+    const currentService = (rawService in AI_SERVICES ? rawService : 'custom') as AiService
+    if (service === currentService) return
+    if (config?.ai?.api_key || config?.ai?.api_key_masked || config?.ai?.auth_token_masked) {
+      setPendingAiService(service)
+      return
+    }
+    applyAiServiceChange(service)
   }
 
   const handleCityRefresh = async () => {
@@ -368,8 +406,26 @@ export default function ConfigPage() {
     },
   ]
 
+  const rawAiService = config?.ai?.service || (config?.ai?.provider === 'openai_compatible' ? 'custom' : 'anthropic')
+  const safeAiService: AiService = (rawAiService in AI_SERVICES ? rawAiService : 'custom') as AiService
+  const currentCollectionOrder = Array.isArray(config.collection?.default_order) ? config.collection.default_order.join(',') : 'boss'
+  const collectionOrderOptions: Array<{ value: string; label: string }> = [
+    { value: 'boss', label: 'BOSS 直聘' },
+    { value: 'zhilian', label: '智联招聘' },
+    { value: '51job', label: '前程无忧' },
+    { value: 'boss,zhilian', label: 'BOSS 直聘 → 智联招聘' },
+    { value: 'zhilian,boss', label: '智联招聘 → BOSS 直聘' },
+    { value: 'boss,51job', label: 'BOSS 直聘 → 前程无忧' },
+    { value: '51job,boss', label: '前程无忧 → BOSS 直聘' },
+    { value: 'zhilian,51job', label: '智联招聘 → 前程无忧' },
+    { value: 'boss,zhilian,51job', label: 'BOSS → 智联 → 前程无忧' },
+  ]
+  if (currentCollectionOrder && !collectionOrderOptions.some(o => o.value === currentCollectionOrder)) {
+    collectionOrderOptions.push({ value: currentCollectionOrder, label: currentCollectionOrder.replace(/,/g, ' → ') })
+  }
+
   return (
-    <div className="space-y-4 pr-4">
+    <div className="mx-auto max-w-[1440px] space-y-4">
       <header>
         <h1 className="t-h1 hidden lg:block">配置</h1>
         <p className="mt-1 text-[13px] text-muted">所有设置只保存在本地 config.yaml，修改后记得保存。</p>
@@ -385,7 +441,7 @@ export default function ConfigPage() {
             )}
           </div>
           <div className="flex items-center gap-2">
-            <Button variant="ghost" size="sm" onClick={resetConfig}><RotateCcw className="w-3 h-3 mr-1" />重置</Button>
+            <Button variant="ghost" size="sm" onClick={() => (dirty ? setConfirmResetOpen(true) : resetConfig())}><RotateCcw className="w-3 h-3 mr-1" />重置</Button>
             <Button size="sm" onClick={saveConfig} disabled={saving || !dirty}><Save className="w-3 h-3 mr-1" />{saving ? '保存中...' : '保存'}</Button>
           </div>
         </div>
@@ -440,14 +496,26 @@ export default function ConfigPage() {
               <label className="block text-xs text-foreground mb-2">简历文件</label>
               {resumeInfo ? (
                 <div className="flex items-center gap-3 rounded-control border border-card-border bg-surface-hover p-3">
-                  <span className="text-sm font-bold text-foreground">📄 {resumeInfo.filename}</span>
-                  <span className="text-xs text-muted">({(resumeInfo.size / 1024).toFixed(1)} KB)</span>
-                  <button onClick={handleResumeDelete} aria-label="删除该简历文件" title="删除该简历文件" className="ml-auto text-danger hover:text-danger">
+                  <span className="text-sm font-bold text-foreground">{resumeInfo.filename}</span>
+                  <span className="text-xs text-muted">({(Number(resumeInfo.size || 0) / 1024).toFixed(1)} KB)</span>
+                  <button type="button" onClick={() => setConfirmDeleteResume(true)} aria-label="删除该简历文件" title="删除该简历文件" className="ml-auto rounded-control p-1.5 text-danger transition-soft hover:bg-danger/10">
                     <Trash2 className="w-4 h-4" />
                   </button>
                 </div>
               ) : (
-                <label className="flex cursor-pointer flex-col items-center justify-center rounded-lg border-2 border-dashed border-card-border p-6 transition-colors hover:border-primary/50 hover:bg-surface-hover">
+                <label
+                  onDragOver={event => { event.preventDefault(); setResumeDragging(true) }}
+                  onDragLeave={() => setResumeDragging(false)}
+                  onDrop={event => {
+                    event.preventDefault()
+                    setResumeDragging(false)
+                    const file = event.dataTransfer.files?.[0]
+                    if (file) void uploadResumeFile(file)
+                  }}
+                  className={`flex cursor-pointer flex-col items-center justify-center rounded-lg border-2 border-dashed p-6 transition-colors ${
+                    resumeDragging ? 'border-primary bg-accent-soft/50' : 'border-card-border hover:border-primary/50 hover:bg-surface-hover'
+                  }`}
+                >
                   <Upload className="mb-2 h-6 w-6 text-muted" />
                   <span className="text-sm text-muted">拖拽或点击上传 (.md、.docx、.pdf)</span>
                   <input type="file" accept=".md,.docx,.pdf,application/pdf" onChange={handleResumeUpload} className="hidden" />
@@ -544,7 +612,6 @@ export default function ConfigPage() {
               const cities = Array.isArray(search.cities) && search.cities.length
                 ? search.cities
                 : platform === 'boss' ? (config.profile?.target_cities || []) : []
-              const cityInput = cities.join(', ')
               return (
                 <div key={platform} className={`rounded-2xl border p-4 ${enabled ? 'border-primary/30 bg-surface-hover' : 'border-card-border bg-card opacity-70'}`}>
                   <div className="flex items-center justify-between gap-3">
@@ -567,8 +634,11 @@ export default function ConfigPage() {
                         refreshing={cityRefreshing}
                         message={cityMessage}
                       /> : <>
-                        <Input list={`config-${platform}-city-options`} value={cityInput} onChange={event => updatePlatformCities(platform, event.target.value.split(/[,，]/).map(value => value.trim()).filter(Boolean))} placeholder={platform === '51job' ? '如：上海' : '如：深圳'} />
-                        <datalist id={`config-${platform}-city-options`}>{platformCityOptions.map(city => <option key={city.code} value={city.name} />)}</datalist>
+                        <TagsInput
+                          value={cities}
+                          onChange={value => updatePlatformCities(platform, value)}
+                          placeholder={platform === '51job' ? '输入城市按回车添加，如：上海' : '输入城市按回车添加，如：深圳'}
+                        />
                         <p className="mt-1 text-xs text-muted">{platform === 'zhilian' ? '智联' : '51job'}只使用已验证的城市编码；当前内置 {platformCityOptions.length} 个城市。</p>
                         {!!cities.length && <div className="mt-2 flex flex-wrap gap-1">{cities.map((city: string) => {
                           const matched = platformCityOptions.find(option => option.name.replace(/市$/, '') === city.replace(/市$/, ''))
@@ -601,13 +671,10 @@ export default function ConfigPage() {
             })}
             <div className="grid gap-3 md:grid-cols-2">
               <Field label="默认执行顺序">
-                <Select value={Array.isArray(config.collection?.default_order) ? config.collection.default_order.join(',') : 'boss'} onChange={event => setCollectionOrder(event.target.value)}>
-                  <option value="boss">BOSS 直聘</option>
-                  <option value="zhilian">智联招聘</option>
-                  <option value="boss,zhilian">BOSS 直聘 → 智联招聘</option>
-                  <option value="zhilian,boss">智联招聘 → BOSS 直聘</option>
-                  <option value="51job">前程无忧</option>
-                  <option value="boss,zhilian,51job">BOSS → 智联 → 前程无忧</option>
+                <Select value={currentCollectionOrder} onChange={event => setCollectionOrder(event.target.value)}>
+                  {collectionOrderOptions.map(opt => (
+                    <option key={opt.value} value={opt.value}>{opt.label}</option>
+                  ))}
                 </Select>
               </Field>
               <div className="flex items-center justify-between rounded-xl border border-card-border bg-surface-hover px-3 py-2 text-xs font-bold text-muted">
@@ -622,7 +689,7 @@ export default function ConfigPage() {
           <div className="space-y-4">
             <Field label="提供商">
               <Select
-                value={config.ai?.service || (config.ai?.provider === 'openai_compatible' ? 'custom' : 'anthropic')}
+                value={safeAiService}
                 onChange={e => handleAiServiceChange(e.target.value as AiService)}
               >
                 {Object.entries(AI_SERVICES).map(([value, preset]) => (
@@ -630,9 +697,7 @@ export default function ConfigPage() {
                 ))}
               </Select>
               <p className="mt-1 text-xs text-muted">
-                OpenJob 会自动配置协议和服务地址；也可安全复用环境变量 {
-                  AI_SERVICES[(config.ai?.service || (config.ai?.provider === 'openai_compatible' ? 'custom' : 'anthropic')) as AiService].keyEnv
-                }，不会在前端显示其内容。
+                OpenJob 会自动配置协议和服务地址；也可安全复用环境变量 {(AI_SERVICES[safeAiService] ?? AI_SERVICES.custom).keyEnv}，不会在前端显示其内容。
               </p>
             </Field>
             <Field label="模型名称">
@@ -852,11 +917,11 @@ export default function ConfigPage() {
         {/* Scoring Section */}
         <SectionCard title="评分阈值" sectionKey="scoring" expanded={expandedSections} toggle={toggleSection}>
           <div className="space-y-4">
-            <Field label={`通过阈值: ${config.scoring?.threshold || 60}`}>
-              <Slider value={config.scoring?.threshold || 60} onChange={v => updateConfig('scoring.threshold', v)} min={0} max={100} />
+            <Field label={`通过阈值: ${config.scoring?.threshold ?? 60}`}>
+              <Slider value={config.scoring?.threshold ?? 60} onChange={v => updateConfig('scoring.threshold', v)} min={0} max={100} />
             </Field>
             <Field label="每轮最大候选数">
-              <Input type="number" value={config.scoring?.max_candidates || 20} onChange={e => updateConfig('scoring.max_candidates', Number(e.target.value))} min={1} max={100} />
+              <Input type="number" value={config.scoring?.max_candidates ?? 20} onChange={e => updateConfig('scoring.max_candidates', Number(e.target.value))} min={1} max={100} />
             </Field>
           </div>
         </SectionCard>
@@ -944,7 +1009,7 @@ export default function ConfigPage() {
                 <p className="mt-1 text-xs text-muted">当天最后一个窗口结束时自动停止。</p>
               </Field>
               <Field label="随机休息概率">
-                <Input type="number" value={config.throttle?.day_off_probability || 0.05} onChange={e => updateConfig('throttle.day_off_probability', Number(e.target.value))} step={0.01} min={0} max={1} />
+                <Input type="number" value={config.throttle?.day_off_probability ?? 0.05} onChange={e => updateConfig('throttle.day_off_probability', Number(e.target.value))} step={0.01} min={0} max={1} />
               </Field>
             </div>
           </div>
@@ -1007,6 +1072,39 @@ export default function ConfigPage() {
             </Field>
           </div>
         </SectionCard>
+
+        <ConfirmDialog
+          open={confirmDeleteResume}
+          onClose={() => setConfirmDeleteResume(false)}
+          onConfirm={() => void handleResumeDelete()}
+          title="删除当前简历文件？"
+          description="删除后默认简历底稿将被清空，已生成保存的定制简历版本不受影响。"
+          confirmLabel="确认删除"
+          variant="danger"
+        />
+
+        <ConfirmDialog
+          open={confirmResetOpen}
+          onClose={() => setConfirmResetOpen(false)}
+          onConfirm={() => { setConfirmResetOpen(false); resetConfig() }}
+          title="放弃未保存的更改？"
+          description="将重新从本地 config.yaml 加载配置，当前页面上尚未保存的修改会丢失。"
+          confirmLabel="放弃并重置"
+          variant="danger"
+        />
+
+        <ConfirmDialog
+          open={pendingAiService !== null}
+          onClose={() => setPendingAiService(null)}
+          onConfirm={() => {
+            if (pendingAiService) applyAiServiceChange(pendingAiService)
+            setPendingAiService(null)
+          }}
+          title="切换 AI 服务商？"
+          description="切换 AI 服务商会清除当前保存的 AI 凭证，你需要为新服务商重新填写 API Key 并保存。"
+          confirmLabel="确认切换"
+          variant="danger"
+        />
     </div>
   )
 }
@@ -1019,6 +1117,8 @@ function SectionCard({ title, sectionKey, expanded, toggle, children }: {
   return (
     <Card id={`section-${sectionKey}`} className="scroll-mt-24">
       <button
+        type="button"
+        aria-expanded={isExpanded}
         className="w-full flex items-center justify-between p-4 transition-colors hover:bg-surface-hover"
         onClick={() => toggle(sectionKey)}
       >

@@ -29,10 +29,17 @@ export function useFlip(deps: unknown[]) {
       item.style.transition = 'none'
       item.style.transform = `translate(${dx}px, ${dy}px)`
       item.style.willChange = 'transform'
+      // 强制回流确保初始偏移生效后再启动过渡
+      void item.offsetWidth
+      const cleanup = () => {
+        item.style.transition = ''
+        item.style.willChange = ''
+      }
       requestAnimationFrame(() => {
         item.style.transition = 'transform var(--dur-base) var(--ease-product)'
         item.style.transform = ''
-        window.setTimeout(() => { item.style.willChange = '' }, 250)
+        item.addEventListener('transitionend', cleanup, { once: true })
+        window.setTimeout(cleanup, 320)
       })
     }
     positions.current = next

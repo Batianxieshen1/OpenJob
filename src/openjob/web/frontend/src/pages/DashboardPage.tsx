@@ -1,43 +1,20 @@
 import { AnimatedNumber } from "@/components/ui/AnimatedNumber"
 import { Notice } from "@/components/ui/Notice"
 import { CardSkeleton, LoadingState } from '@/components/ui/Loading'
-import { lazy, Suspense, useEffect, useMemo, useState } from 'react'
+import { ConfirmDialog } from '@/components/ui/ConfirmDialog'
+import { useToast } from '@/components/ui/ToastProvider'
+import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { useDashboard, type CollectionProgress, type HistoryItem, type Job, type WorkbenchTask } from '@/hooks/useDashboard'
-import { useJobSearch, type JobSortKey, type JobSortOrder } from '@/hooks/useJobSearch'
+import { useDashboard, type CollectionProgress } from '@/hooks/useDashboard'
 import { Button } from '@/components/ui/button'
-import { JobsTable } from '@/components/dashboard/JobsTable'
-import { RecycleBinPanel } from '@/components/dashboard/RecycleBinPanel'
-import { ScoreJobsDialog } from '@/components/dashboard/ScoreJobsDialog'
 import { CollectJobsDialog } from '@/components/dashboard/CollectJobsDialog'
 import { ActionItemsCard } from '@/components/dashboard/ActionItemsCard'
 const TrendsChart = lazy(() => import('@/components/dashboard/TrendsChart').then(m => ({ default: m.TrendsChart })))
 const UsageDonutCard = lazy(() => import('@/components/dashboard/UsageDonutCard').then(m => ({ default: m.UsageDonutCard })))
 import { PriorityItemsCard } from '@/components/dashboard/PriorityItemsCard'
-import { JobDetailModal } from '@/components/jobs/JobCards'
-import { EmptyState } from '@/components/ui/EmptyState'
-import { JobFilterBar } from '@/components/jobs/JobFilterBar'
-import { parseHistoryDetail } from '@/lib/historyDetail'
-import {
-  EMPTY_JOB_FILTERS,
-  filterJobs,
-  hasInvalidSalaryRange,
-  useDebouncedValue,
-  type JobFilters,
-} from '@/lib/jobFilters'
-import { getActionLabel, getStatusLabel } from '@/lib/status'
-import { cn } from '@/lib/utils'
 import {
   AlertTriangle,
-  BriefcaseBusiness,
-  Download,
-  ExternalLink,
-  Eye,
-  MessageCircle,
-  Radar,
   RefreshCw,
-  Send,
-  Trash2,
   XCircle,
 } from 'lucide-react'
 import { DashboardHero } from '@/components/dashboard/DashboardHero'
@@ -46,7 +23,6 @@ import { PipelineProgress } from '@/components/dashboard/PipelineProgress'
 import { ScheduledCollectionCard } from '@/components/dashboard/ScheduledCollectionCard'
 
 type WorkbenchMode = 'full' | 'collect' | 'rescore' | 'monitor'
-type DashboardView = 'workbench' | 'jobs' | 'monitor'
 const TASK_STAGE_LABELS = [
   '开始采集岗位',
   '开始 AI 评分',
@@ -181,10 +157,6 @@ const taskMetricItems = [
   { key: 'send_remaining_quota', label: '今日剩余额度' },
 ]
 
-export function jobSubtitle(job: Job) {
-  return [job.score ? `匹配 ${job.score}` : '', job.salary, job.hr_active || '活跃度未知', getStatusLabel(job.status)].filter(Boolean).join(' · ')
-}
-
 async function parsePreflightResponse(res: Response) {
   const rawText = await res.text()
   let data: { ok?: boolean; messages?: unknown; checks?: unknown; error?: string } = {}
@@ -293,7 +265,6 @@ function PreflightPanel({
 export default function DashboardPage() {
   const {
     workbench,
-    history,
     loading,
     error,
     refreshing,
@@ -302,13 +273,15 @@ export default function DashboardPage() {
     stopTask,
   } = useDashboard('workbench')
   const navigate = useNavigate()
+  const { toast } = useToast()
   const [notice, setNotice] = useState('')
   const [preflightChecks, setPreflightChecks] = useState<PreflightCheck[]>([])
   const [preflightMode, setPreflightMode] = useState<WorkbenchMode>('full')
-  const [selectedJob, setSelectedJob] = useState<Job | null>(null)
+  const preflightOptionsRef = useRef<Record<string, unknown> | undefined>(undefined)
   const [modePending, setModePending] = useState<WorkbenchMode | null>(null)
   const [collectDialogOpen, setCollectDialogOpen] = useState(false)
   const [collectDialogMode, setCollectDialogMode] = useState<'collect' | 'full'>('collect')
+  const [stopConfirmOpen, setStopConfirmOpen] = useState(false)
 
   useEffect(() => {
     const handleConfigSaved = () => { void refresh() }
@@ -318,11 +291,11 @@ export default function DashboardPage() {
 
   const activeTask = workbench.task
   const visibleTask = activeTask || workbench.last_task
-  const visibleTaskError = visibleTask?.error ? taskErrorFeedback(visibleTask.error) : null
-  const pendingReplies = history.filter(item => item.action === 'reply_pending')
+  const pendingRepliesCount = workbench.delivery_aging?.pending_replies ?? 0
 
   const runPreflight = async (mode: WorkbenchMode, options?: Record<string, unknown>) => {
     setPreflightMode(mode)
+    preflightOptionsRef.current = options
     const res = options
       ? await fetch('/api/workbench/preflight', {
         method: 'POST',
@@ -334,20 +307,37 @@ export default function DashboardPage() {
     setPreflightChecks(data.checks)
     if (!data.ok) {
       setNotice('请按提示处理后再启动')
-      return false
+      return data
     }
-    return true
+    return data
+  }
+
+  const confirmStopActiveTask = async () => {
+    if (!activeTask) return
+    const label = activeTask.label
+    const id = activeTask.id
+    const mode = activeTask.mode as WorkbenchMode
+    setStopConfirmOpen(false)
+    setModePending(mode)
+    setNotice(`正在停止${label}...`)
+    try {
+      await stopTask(id)
+      const msg = `${label}已请求停止。`
+      setNotice(msg)
+      toast({ title: msg, tone: 'info' })
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : '停止任务失败'
+      setNotice(msg)
+      toast({ title: '停止失败', description: msg, tone: 'error' })
+    } finally {
+      setModePending(null)
+    }
   }
 
   const handleModeClick = async (mode: WorkbenchMode) => {
     try {
       if (activeTask?.mode === mode) {
-        if (window.confirm(`是否停止当前${activeTask.label}任务？已入库岗位会保留。`)) {
-          setModePending(mode)
-          setNotice(`正在停止${activeTask.label}...`)
-          await stopTask(activeTask.id)
-          setNotice(`${activeTask.label}已请求停止。`)
-        }
+        setStopConfirmOpen(true)
         return
       }
       if (modePending) return
@@ -355,7 +345,7 @@ export default function DashboardPage() {
         setNotice(
           activeTask.status === 'stopping'
             ? `当前${activeTask.label}正在停止，请等待后台完全结束后再启动其他模式。`
-            : `当前正在运行${activeTask.label}，请先点击橙色卡片停止后再启动其他模式。`
+            : `当前正在运行「${activeTask.label}」，请先在「今日自动化」卡片点击停止后再启动其他模式。`
         )
         return
       }
@@ -367,12 +357,17 @@ export default function DashboardPage() {
       const target = modes.find(item => item.mode === mode)
       setModePending(mode)
       setNotice(`${target?.title || '任务'}启动前预检中...`)
-      if (!(await runPreflight(mode))) return
+      const preflight = await runPreflight(mode)
+      if (!preflight.ok) return
       setNotice(`${target?.title || '任务'}启动中，请稍候...`)
       await startTask(mode)
-      setNotice(`${target?.title || '任务'}已启动，日志会在下方更新。`)
+      const msg = `${target?.title || '任务'}已启动，日志会在下方更新。`
+      setNotice(msg)
+      toast({ title: `${target?.title || '任务'}已启动`, tone: 'success' })
     } catch (err) {
-      setNotice(err instanceof Error ? err.message : '操作失败')
+      const msg = err instanceof Error ? err.message : '操作失败'
+      setNotice(msg)
+      toast({ title: '启动失败', description: msg, tone: 'error' })
     } finally {
       setModePending(null)
     }
@@ -383,8 +378,9 @@ export default function DashboardPage() {
     try {
       setModePending(preflightMode)
       setNotice('正在重新检查运行环境...')
-      const ok = await runPreflight(preflightMode)
-      setNotice(ok ? '' : '仍有问题需要处理，请查看检查结果。')
+      const preflight = await runPreflight(preflightMode, preflightOptionsRef.current)
+      setNotice(preflight.ok ? '' : '仍有问题需要处理，请查看检查结果。')
+      if (preflight.ok) toast({ title: '启动检查已全部通过', tone: 'success' })
     } catch {
       setNotice('重新检查失败，请确认 OpenJob 后端仍在运行。')
     } finally {
@@ -392,29 +388,33 @@ export default function DashboardPage() {
     }
   }
 
-  const startCollection = async (options: Record<string, unknown>) => {
+  const startCollection = async (options: Record<string, unknown>): Promise<string | null> => {
     const mode = collectDialogMode
+    if (activeTask) {
+      return `当前正在运行「${activeTask.label}」，请先停止后再启动采集。`
+    }
     setModePending(mode)
     setNotice(mode === 'full' ? '全流程启动前预检中...' : '岗位采集启动前预检中...')
     try {
-      if (!(await runPreflight(mode, options))) return
+      const preflight = await runPreflight(mode, options)
+      if (!preflight.ok) {
+        const firstError = preflight.checks.find(c => c.status === 'error')
+        return firstError
+          ? `${firstError.title}：${firstError.message}${firstError.detail ? `（${firstError.detail}）` : ''}`
+          : (preflight.messages[0] || '启动检查未通过，请关闭窗口查看检查详情。')
+      }
       await startTask(mode, options)
       setCollectDialogOpen(false)
-      setNotice(mode === 'full' ? '全流程已启动，进度会在下方更新。' : '岗位采集已启动，进度会在下方更新。')
+      const msg = mode === 'full' ? '全流程已启动，进度会在下方更新。' : '岗位采集已启动，进度会在下方更新。'
+      setNotice(msg)
+      toast({ title: mode === 'full' ? '全流程已启动' : '岗位采集已启动', tone: 'success' })
+      return null
     } catch (err) {
-      setNotice(err instanceof Error ? err.message : '岗位采集启动失败')
+      const msg = err instanceof Error ? err.message : '岗位采集启动失败'
+      setNotice(msg)
+      return msg
     } finally {
       setModePending(null)
-    }
-  }
-
-  const openJobDetail = async (job: Job) => {
-    try {
-      const res = await fetch(`/api/jobs/${job.id}`)
-      if (!res.ok) throw new Error('读取岗位详情失败')
-      setSelectedJob(await res.json())
-    } catch (err) {
-      setNotice(err instanceof Error ? err.message : '读取岗位详情失败')
     }
   }
 
@@ -428,16 +428,32 @@ export default function DashboardPage() {
       <div className="stagger grid grid-cols-1 gap-4 xl:grid-cols-12 [&>*]:min-w-0">
         <div className="xl:col-span-8">
           <DashboardHero
-            onRunFullFlow={() => { setCollectDialogMode('full'); setCollectDialogOpen(true) }}
-            onOpenCollect={() => { setCollectDialogMode('collect'); setCollectDialogOpen(true) }}
+            onRunFullFlow={() => {
+              if (activeTask) {
+                setNotice(`当前正在运行「${activeTask.label}」，请先在「今日自动化」卡片点击停止后再启动。`)
+                return
+              }
+              setCollectDialogMode('full')
+              setCollectDialogOpen(true)
+            }}
+            onOpenCollect={() => {
+              if (activeTask) {
+                setNotice(`当前正在运行「${activeTask.label}」，请先在「今日自动化」卡片点击停止后再启动。`)
+                return
+              }
+              setCollectDialogMode('collect')
+              setCollectDialogOpen(true)
+            }}
             onRunMonitor={() => { void handleModeClick('monitor') }}
             monitorRunning={activeTask?.mode === 'monitor' && activeTask.status !== 'stopping'}
+            taskBusy={Boolean(activeTask || modePending)}
             refreshing={refreshing}
             onRefresh={() => { void refresh() }}
             pendingCount={workbench.pending_confirmation.length}
-            replyCount={pendingReplies.length}
+            replyCount={pendingRepliesCount}
             readyToSendCount={workbench.pending_greetings.length}
             onGoConfirm={() => navigate('/confirm')}
+            onGoInbox={() => navigate('/inbox')}
           />
         </div>
         <div className="xl:col-span-4">
@@ -445,7 +461,7 @@ export default function DashboardPage() {
         </div>
       </div>
 
-      {notice && <Notice text={notice} className="rounded-2xl" />}
+      {notice && <Notice text={notice} onDismiss={() => setNotice('')} className="rounded-2xl" />}
       {preflightChecks.some(check => check.status !== 'pass') && (
         <PreflightPanel checks={preflightChecks} checking={Boolean(modePending)} onRetry={retryPreflight} />
       )}
@@ -555,7 +571,7 @@ export default function DashboardPage() {
             >
               <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-1">
                 <div className="flex items-baseline gap-2">
-                  <span className="text-xs font-semibold text-muted">队列健康（B9）</span>
+                  <span className="text-xs font-semibold text-muted">队列健康</span>
                   <AnimatedNumber
                     value={workbench.delivery_aging.approved_total}
                     className={`t-metric ${workbench.delivery_aging.approved_overdue_7d > 0 ? 'text-warning' : 'text-foreground'}`}
@@ -583,7 +599,7 @@ export default function DashboardPage() {
             pendingCount={workbench.pending_confirmation.length}
             needsResumeCount={workbench.needs_resume.length}
             sendErrorsCount={workbench.send_errors.length}
-            pendingRepliesCount={pendingReplies.length}
+            pendingRepliesCount={pendingRepliesCount}
           />
         </div>
         <div className="reveal md:col-span-2 xl:col-span-4">
@@ -611,13 +627,22 @@ export default function DashboardPage() {
         </div>
       </div>
 
-      {selectedJob && <JobDetailModal job={selectedJob} onClose={() => setSelectedJob(null)} />}
       <CollectJobsDialog
         open={collectDialogOpen}
         mode={collectDialogMode}
         activeTask={activeTask && (activeTask.mode === 'collect' || activeTask.mode === 'full') ? activeTask : null}
+        submitting={modePending === collectDialogMode}
         onClose={() => setCollectDialogOpen(false)}
-        onStart={options => void startCollection(options)}
+        onStart={options => startCollection(options)}
+      />
+      <ConfirmDialog
+        open={stopConfirmOpen}
+        onClose={() => setStopConfirmOpen(false)}
+        onConfirm={() => void confirmStopActiveTask()}
+        title={`停止当前「${activeTask?.label || '任务'}」？`}
+        description="任务会安全收尾，已入库的岗位与历史记录都会保留。"
+        confirmLabel="停止任务"
+        variant="danger"
       />
     </div>
   )

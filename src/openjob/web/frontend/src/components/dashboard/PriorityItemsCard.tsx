@@ -2,6 +2,9 @@ import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { CheckCircle2, ClipboardList } from 'lucide-react'
 import { EmptyState } from '@/components/ui/EmptyState'
+import { ConfirmDialog } from '@/components/ui/ConfirmDialog'
+import { useToast } from '@/components/ui/ToastProvider'
+import { extractApiError } from '@/lib/api'
 import { PriorityJobRow } from '@/components/jobs/JobCards'
 import type { Job } from '@/hooks/useDashboard'
 
@@ -24,7 +27,37 @@ type PriorityRow = {
 /** 优先事项列表：HR 要简历 > 发送失败 > 最高分待确认，每行只有一个主操作 */
 export function PriorityItemsCard({ needsResume, sendErrors, topPending, onNotice, onRefresh }: PriorityItemsCardProps) {
   const navigate = useNavigate()
+  const { toast } = useToast()
   const [busyJobId, setBusyJobId] = useState<string | null>(null)
+  const [retryTarget, setRetryTarget] = useState<Job | null>(null)
+
+  const confirmRetrySend = async () => {
+    if (!retryTarget || busyJobId) return
+    const job = retryTarget
+    setRetryTarget(null)
+    setBusyJobId(job.id)
+    try {
+      const res = await fetch('/api/workbench/deliver', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ job_ids: [job.id], direct_send: true }),
+      })
+      const data = await res.json().catch(() => null)
+      if (!res.ok) {
+        throw new Error(extractApiError(data, '发送失败'))
+      }
+      const msg = `已重新发起「${job.company}｜${job.title}」的发送。`
+      onNotice(msg)
+      toast({ title: '已重新加入发送队列', description: `${job.company}｜${job.title}`, tone: 'success' })
+      onRefresh()
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : '发送失败'
+      onNotice(msg)
+      toast({ title: '重试发送失败', description: msg, tone: 'error' })
+    } finally {
+      setBusyJobId(null)
+    }
+  }
 
   const rows: PriorityRow[] = []
 
@@ -34,7 +67,7 @@ export function PriorityItemsCard({ needsResume, sendErrors, topPending, onNotic
       job,
       badge: 'HR 要简历',
       label: '下载简历',
-      onClick: () => window.open(`/api/jobs/${job.id}/resume/download`, '_blank'),
+      onClick: () => window.open(`/api/jobs/${encodeURIComponent(job.id)}/resume/download`, '_blank', 'noopener,noreferrer'),
     })
   }
   for (const job of sendErrors.slice(0, 2)) {
@@ -45,26 +78,7 @@ export function PriorityItemsCard({ needsResume, sendErrors, topPending, onNotic
       label: '重试发送',
       onClick: () => {
         if (busyJobId) return
-        const confirmed = window.confirm(
-          `确认重新发送「${job.company}｜${job.title}」的招呼语？\n\n这将真实发送给 HR，不可撤回。`
-        )
-        if (!confirmed) return
-        setBusyJobId(job.id)
-        fetch('/api/workbench/deliver', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ job_ids: [job.id], direct_send: true }),
-        })
-          .then(async res => {
-            if (!res.ok) {
-              const data = await res.json().catch(() => ({}))
-              throw new Error(data.error || '发送失败')
-            }
-            onNotice(`已重新发起「${job.company}｜${job.title}」的发送。`)
-            onRefresh()
-          })
-          .catch((err: unknown) => onNotice(err instanceof Error ? err.message : '发送失败'))
-          .finally(() => setBusyJobId(null))
+        setRetryTarget(job)
       },
     })
   }
@@ -113,6 +127,16 @@ export function PriorityItemsCard({ needsResume, sendErrors, topPending, onNotic
           description="可以运行一次采集，为明天储备新岗位。"
         />
       )}
+
+      <ConfirmDialog
+        open={retryTarget !== null}
+        onClose={() => setRetryTarget(null)}
+        onConfirm={() => void confirmRetrySend()}
+        title="确认重新发送招呼语？"
+        description={retryTarget ? `将重新发送「${retryTarget.company}｜${retryTarget.title}」的招呼语，真实发送给 HR 后不可撤回。` : ''}
+        confirmLabel="确认重发"
+        variant="danger"
+      />
     </section>
   )
 }

@@ -1,4 +1,5 @@
-import { useState, useEffect, useRef } from 'react'
+import { useState, useEffect, useRef, useCallback } from 'react'
+import { extractApiError } from '@/lib/api'
 
 interface FunnelData {
   [key: string]: number
@@ -218,39 +219,66 @@ export function useDashboard(scope: DashboardDataScope = 'all') {
   const [refreshing, setRefreshing] = useState(false)
   const [lastRefreshedAt, setLastRefreshedAt] = useState<Date | null>(null)
   const refreshingRef = useRef(false)
+  const pendingForceRef = useRef(false)
+  const abortRef = useRef<AbortController | null>(null)
+  const mountedRef = useRef(true)
 
-  const fetchAll = async () => {
-    if (refreshingRef.current) return
+  const fetchAll = useCallback(async (force = false) => {
+    if (refreshingRef.current) {
+      if (force) pendingForceRef.current = true
+      return
+    }
     refreshingRef.current = true
     setRefreshing(true)
+    const controller = new AbortController()
+    abortRef.current = controller
     try {
       const needsWorkbench = scope === 'all' || scope === 'workbench'
       const needsHistory = scope === 'all' || scope === 'monitor'
-      const fetchOptions = { cache: 'no-store' as const }
+      const fetchOptions: RequestInit = { cache: 'no-store', signal: controller.signal }
       const [workbenchRes, historyRes] = await Promise.all([
         needsWorkbench ? fetch('/api/workbench', fetchOptions) : Promise.resolve(null),
         needsHistory ? fetch('/api/history?limit=50&include_unresolved=1', fetchOptions) : Promise.resolve(null),
       ])
+      if (workbenchRes && !workbenchRes.ok) {
+        const errPayload = await workbenchRes.json().catch(() => ({}))
+        throw new Error(extractApiError(errPayload, `控制台数据请求失败（HTTP ${workbenchRes.status}）`))
+      }
+      if (historyRes && !historyRes.ok) {
+        const errPayload = await historyRes.json().catch(() => ({}))
+        throw new Error(extractApiError(errPayload, `历史记录请求失败（HTTP ${historyRes.status}）`))
+      }
       const [workbenchData, historyData] = await Promise.all([
         workbenchRes ? workbenchRes.json() : Promise.resolve(undefined),
         historyRes ? historyRes.json() : Promise.resolve(undefined),
       ])
 
-      if (workbenchData !== undefined) setWorkbench(workbenchData)
-      if (historyData !== undefined) setHistory(historyData)
+      if (!mountedRef.current) return
+      if (workbenchData && typeof workbenchData === 'object' && Array.isArray(workbenchData.pending_confirmation)) {
+        setWorkbench(workbenchData)
+      }
+      if (Array.isArray(historyData)) setHistory(historyData)
       setLastRefreshedAt(new Date())
       setError('')
     } catch (err) {
+      if (err instanceof DOMException && err.name === 'AbortError') return
+      if (!mountedRef.current) return
       console.error('Failed to fetch dashboard data:', err)
-      setError('无法读取本地控制台数据')
+      setError(err instanceof Error ? err.message : '无法读取本地控制台数据')
     } finally {
       refreshingRef.current = false
-      setRefreshing(false)
-      setLoading(false)
+      if (mountedRef.current) {
+        setRefreshing(false)
+        setLoading(false)
+      }
+      if (pendingForceRef.current && mountedRef.current) {
+        pendingForceRef.current = false
+        void fetchAll(false)
+      }
     }
-  }
+  }, [scope])
 
-  const startTask = async (mode: 'full' | 'collect' | 'rescore' | 'monitor' | 'deliver', options?: Record<string, unknown>) => {
+  const startTask = useCallback(async (mode: 'full' | 'collect' | 'rescore' | 'monitor' | 'deliver', options?: Record<string, unknown>) => {
     const res = await fetch('/api/workbench/task', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -259,31 +287,36 @@ export function useDashboard(scope: DashboardDataScope = 'all') {
     if (!res.ok) {
       const data = await res.json().catch(() => ({}))
       const details = Array.isArray(data.messages) ? data.messages.map(String).filter(Boolean).join('；') : ''
-      throw new Error([data.error || '启动失败', details].filter(Boolean).join('：'))
+      throw new Error([extractApiError(data, '启动失败'), details].filter(Boolean).join('：'))
     }
     const task = await res.json() as WorkbenchTask
     setWorkbench(prev => ({ ...prev, task, last_task: task }))
-    void fetchAll()
+    void fetchAll(true)
     return task
-  }
+  }, [fetchAll])
 
-  const stopTask = async (taskId: string) => {
+  const stopTask = useCallback(async (taskId: string) => {
     const res = await fetch(`/api/workbench/task/${taskId}/stop`, { method: 'POST' })
     if (!res.ok) {
       const data = await res.json().catch(() => ({}))
-      throw new Error(data.error || '停止失败')
+      throw new Error(extractApiError(data, '停止失败'))
     }
     const task = await res.json() as WorkbenchTask
     setWorkbench(prev => ({ ...prev, task, last_task: task }))
-    void fetchAll()
+    void fetchAll(true)
     return task
-  }
+  }, [fetchAll])
 
   useEffect(() => {
-    fetchAll()
-    const interval = setInterval(fetchAll, 5000)
-    return () => clearInterval(interval)
-  }, [])
+    mountedRef.current = true
+    void fetchAll()
+    const interval = window.setInterval(() => { void fetchAll() }, 5000)
+    return () => {
+      mountedRef.current = false
+      window.clearInterval(interval)
+      abortRef.current?.abort()
+    }
+  }, [fetchAll])
 
   return {
     workbench,

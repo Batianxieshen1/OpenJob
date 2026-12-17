@@ -22,8 +22,29 @@ const pageTitles: Record<string, string> = {
 
 type Theme = 'light' | 'dark'
 
-const SEND_WINDOW_START = 9 // 与 config.yaml throttle.send_windows 09:00-16:00 对应
-const SEND_WINDOW_END = 16
+const DEFAULT_SEND_WINDOWS = ['09:00-16:00']
+
+function parseMinutes(hhmm: string): number | null {
+  const parts = hhmm.trim().split(':')
+  if (parts.length !== 2) return null
+  const h = Number(parts[0])
+  const m = Number(parts[1])
+  if (!Number.isInteger(h) || !Number.isInteger(m) || h < 0 || h > 23 || m < 0 || m > 59) return null
+  return h * 60 + m
+}
+
+function withinSendWindows(now: Date, windows: string[]): boolean {
+  if (!windows.length) return true
+  const cur = now.getHours() * 60 + now.getMinutes()
+  for (const raw of windows) {
+    const [startStr, endStr] = String(raw || '').split('-')
+    if (!startStr || !endStr) continue
+    const start = parseMinutes(startStr)
+    const end = parseMinutes(endStr)
+    if (start !== null && end !== null && cur >= start && cur < end) return true
+  }
+  return false
+}
 
 function resolveInitialTheme(): Theme {
   // 支持 ?theme=light|dark 链接参数（测试与分享用），其次本地偏好，最后跟随系统
@@ -51,11 +72,6 @@ function formatClock(now: Date): string {
   return `${hh}:${mm}:${ss}`
 }
 
-function withinSendWindow(now: Date): boolean {
-  const hour = now.getHours()
-  return hour >= SEND_WINDOW_START && hour < SEND_WINDOW_END
-}
-
 export function Header() {
 
   const location = useLocation()
@@ -63,6 +79,8 @@ export function Header() {
   const fallbackTitle = pageTitles[location.pathname]
   const [theme, setTheme] = useState<Theme>(resolveInitialTheme)
   const [now, setNow] = useState(() => new Date())
+  const [serviceOnline, setServiceOnline] = useState<boolean>(true)
+  const [sendWindows, setSendWindows] = useState<string[]>(DEFAULT_SEND_WINDOWS)
 
   const activeNavRef = useRef<HTMLAnchorElement>(null)
   const sliderRef = useRef<HTMLSpanElement>(null)
@@ -95,8 +113,44 @@ export function Header() {
     return () => window.clearInterval(timer)
   }, [])
 
+  // 真实检测本地服务健康与配置中的发送时间窗
+  useEffect(() => {
+    let alive = true
+    const checkHealth = async () => {
+      try {
+        const res = await fetch('/api/health', { cache: 'no-store' })
+        if (alive) setServiceOnline(res.ok)
+      } catch {
+        if (alive) setServiceOnline(false)
+      }
+    }
+    const loadWindows = async () => {
+      try {
+        const res = await fetch('/api/config', { cache: 'no-store' })
+        if (!res.ok) return
+        const cfg = await res.json()
+        const raw = cfg?.throttle?.send_windows
+        if (alive && Array.isArray(raw)) {
+          setSendWindows(raw.map((s: unknown) => String(s || '').trim()).filter(Boolean))
+        }
+      } catch {
+        /* 保持默认窗口 */
+      }
+    }
+    void checkHealth()
+    void loadWindows()
+    const healthTimer = window.setInterval(checkHealth, 30000)
+    window.addEventListener('openjob-config-saved', loadWindows)
+    return () => {
+      alive = false
+      window.clearInterval(healthTimer)
+      window.removeEventListener('openjob-config-saved', loadWindows)
+    }
+  }, [])
+
   const toggleTheme = () => setTheme(prev => (prev === 'dark' ? 'light' : 'dark'))
-  const inWindow = withinSendWindow(now)
+  const inWindow = withinSendWindows(now, sendWindows)
+  const windowLabel = sendWindows.length ? sendWindows.join(' / ') : '全天不限'
 
   return (
     <header className="flex h-[72px] shrink-0 items-center justify-between gap-4 border-b border-card-border px-5 md:px-7 xl:px-9">
@@ -114,7 +168,7 @@ export function Header() {
             <span
               aria-hidden
               ref={sliderRef}
-              className="pointer-events-none absolute top-1 bottom-1 rounded-full bg-ink shadow-pop transition-[transform,width] duration-150"
+              className="pointer-events-none absolute left-0 top-1 bottom-1 rounded-full bg-ink shadow-pop transition-[transform,width] duration-150"
               style={{ transitionTimingFunction: 'var(--ease-out-soft)', width: sliderW || undefined, transform: `translateX(${sliderX}px)`, opacity: sliderW ? 1 : 0 }}
             />
             {pillItems.map(item => (
@@ -148,13 +202,18 @@ export function Header() {
       </div>
 
       <div className="flex shrink-0 items-center gap-2.5 text-xs text-muted">
-        <div className="hidden h-4 items-center gap-1.5 md:flex" title="本地服务状态">
-          <span className="breathe inline-block h-1.5 w-1.5 shrink-0 rounded-full bg-success" />
-          <span className="leading-none">本地服务</span>
+        <div
+          className="hidden h-4 items-center gap-1.5 md:flex"
+          title={serviceOnline ? '本地服务运行正常' : '本地服务连接异常，请确认 openjob web 正在运行'}
+        >
+          <span className={cn('inline-block h-1.5 w-1.5 shrink-0 rounded-full', serviceOnline ? 'breathe bg-success' : 'bg-danger')} />
+          <span className={cn('leading-none', !serviceOnline && 'text-danger')}>
+            {serviceOnline ? '本地服务' : '服务断开'}
+          </span>
         </div>
         <span
           className="hidden h-4 items-center gap-1.5 font-mono tabular-nums text-foreground sm:flex"
-          title={(inWindow ? '发送窗口内（09:00-16:00）' : '发送窗口外（09:00-16:00）') + ' · 本地时区 ' + (Intl.DateTimeFormat().resolvedOptions().timeZone || 'local')}
+          title={(inWindow ? `发送窗口内（${windowLabel}）` : `发送窗口外（${windowLabel}）`) + ' · 本地时区 ' + (Intl.DateTimeFormat().resolvedOptions().timeZone || 'local')}
         >
           <span className={cn('inline-block h-1.5 w-1.5 shrink-0 rounded-full', inWindow ? 'bg-success' : 'bg-muted-3')} />
           <span className="leading-none">{formatClock(now)}</span>

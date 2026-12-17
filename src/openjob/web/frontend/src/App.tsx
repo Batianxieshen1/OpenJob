@@ -1,10 +1,22 @@
-import { lazy, Suspense, useEffect, useRef, useState } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
 import { BrowserRouter, Routes, Route, Navigate, useLocation } from 'react-router-dom'
 import { Sidebar } from './components/layout/Sidebar'
 import { Header } from './components/layout/Header'
 import { BottomNav } from './components/layout/BottomNav'
 import { SplashScreen } from './components/SplashScreen'
 import { OnboardingWizard } from './components/onboarding/OnboardingWizard'
+import { ToastProvider } from './components/ui/ToastProvider'
+
+const ROUTE_TITLES: Record<string, string> = {
+  '/': '工作台 | OpenJob',
+  '/jobs': '岗位池 | OpenJob',
+  '/resume': '定制简历 | OpenJob',
+  '/stats': '市场分析 | OpenJob',
+  '/confirm': '确认投递 | OpenJob',
+  '/monitor': '监测执行 | OpenJob',
+  '/inbox': '回复工作台 | OpenJob',
+  '/config': '系统配置 | OpenJob',
+}
 
 // 路由级代码分割：首屏只加载工作台，其余页面按需拉取
 const DashboardPage = lazy(() => import('./pages/DashboardPage'))
@@ -29,6 +41,9 @@ function PageFallback() {
  *  （onetake 边界携带原则；prefers-reduced-motion 由 .rise-in 内处理）。 */
 function AnimatedRoutes() {
   const location = useLocation()
+  useEffect(() => {
+    document.title = ROUTE_TITLES[location.pathname] || 'OpenJob 工作台'
+  }, [location.pathname])
   return (
     <div key={location.pathname} className="rise-in">
       <Suspense fallback={<PageFallback />}>
@@ -110,7 +125,7 @@ export default function App() {
       if (!main) return
       const target = event.target as HTMLElement | null
       if (!target) return
-      if (target.closest('[role="dialog"]')) return
+      if (target.closest('dialog, [role="dialog"]')) return
       if (main.contains(target)) return
 
       // 鼠标停在一个确实能滚动的元素上：交给它自己处理
@@ -149,25 +164,37 @@ export default function App() {
     }
   }
 
+  const handleSplashDone = useCallback(() => setSplash(false), [])
+
   return (
-    <BrowserRouter>
-      {splash && <SplashScreen onDone={() => setSplash(false)} />}
-      {!splash && (
-        <OnboardingWizard open={onboardingOpen} onClose={closeOnboarding} />
-      )}
-      {/* 浅灰画布上的悬浮 App Shell：大圆角 + 柔和投影（桌面）；移动端贴边全幅 */}
-      <div className="h-dvh bg-canvas p-0 text-foreground sm:p-4 lg:p-6">
-        <div className="app-shell mx-auto flex h-full max-w-[1560px] overflow-hidden rounded-none bg-shell shadow-shell sm:rounded-shell">
-          <Sidebar />
-          <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
-            <Header />
-            <main ref={mainRef} className="min-w-0 flex-1 overflow-x-hidden overflow-y-auto px-4 pb-24 pt-5 md:px-7 md:pb-6 xl:px-9">
-              <AnimatedRoutes />
-            </main>
+    <ToastProvider>
+      <BrowserRouter>
+        <a href="#main-content" className="skip-link">
+          跳过导航，前往主内容
+        </a>
+        {splash && <SplashScreen onDone={handleSplashDone} />}
+        {!splash && (
+          <OnboardingWizard open={onboardingOpen} onClose={closeOnboarding} />
+        )}
+        {/* 浅灰画布上的悬浮 App Shell：大圆角 + 柔和投影（桌面）；移动端贴边全幅 */}
+        <div className="h-dvh bg-canvas p-0 text-foreground sm:p-4 lg:p-6">
+          <div className="app-shell mx-auto flex h-full max-w-[1560px] overflow-hidden rounded-none bg-shell shadow-shell sm:rounded-shell">
+            <Sidebar />
+            <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
+              <Header />
+              <main
+                id="main-content"
+                ref={mainRef}
+                tabIndex={-1}
+                className="min-w-0 flex-1 overflow-x-hidden overflow-y-auto px-4 pb-24 pt-5 outline-none md:px-7 lg:pb-6 xl:px-9"
+              >
+                <AnimatedRoutes />
+              </main>
+            </div>
           </div>
         </div>
-      </div>
-      <BottomNav />
-    </BrowserRouter>
+        <BottomNav />
+      </BrowserRouter>
+    </ToastProvider>
   )
 }

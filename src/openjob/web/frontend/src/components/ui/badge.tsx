@@ -7,12 +7,14 @@ const badgeVariants = cva(
   {
     variants: {
       variant: {
-        default: 'bg-muted/15 text-foreground/80 border-border',
-        pending: 'bg-muted/10 text-muted border-border',
+        default: 'bg-muted/15 text-foreground/80 border-card-border',
+        success: 'bg-success/10 text-success border-success/25',
+        warning: 'bg-warning/10 text-warning border-warning/25',
+        pending: 'bg-muted/10 text-muted border-card-border',
         scored: 'bg-primary/10 text-primary border-primary/20',
         ready: 'bg-primary/10 text-primary border-primary/25',
         approved: 'bg-warning/10 text-warning border-warning/20',
-        skipped: 'bg-muted/10 text-muted border-border/70',
+        skipped: 'bg-muted/10 text-muted border-card-border/70',
         sent: 'bg-success/10 text-success border-success/20',
         replied: 'bg-success/10 text-success border-success/20',
         resume_sent: 'bg-primary/10 text-primary border-primary/20',
@@ -22,7 +24,12 @@ const badgeVariants = cva(
         auto_replied: 'bg-success/10 text-success border-success/20',
         rejected: 'bg-danger/10 text-danger border-danger/20',
         error: 'bg-danger/10 text-danger border-danger/20',
-        filtered: 'bg-muted/10 text-muted border-border/70',
+        filtered: 'bg-muted/10 text-muted border-card-border/70',
+        stale: 'bg-warning/10 text-warning border-warning/25',
+        interview: 'bg-primary/12 text-primary border-primary/30',
+        offer: 'bg-success/15 text-success border-success/35',
+        hr_rejected: 'bg-danger/10 text-danger border-danger/25',
+        closed: 'bg-muted/15 text-muted border-card-border',
       },
     },
     defaultVariants: {

@@ -47,6 +47,8 @@ async function capture(browser) {
     headless: true,
     args: ['--no-sandbox', '--disable-dev-shm-usage', `--user-data-dir=${require('os').tmpdir()}/openjob-ui-acceptance-${process.pid}`],
   });
+  try {
+  fs.mkdirSync(shotDir, { recursive: true });
   const page = await browser.newPage();
   const results = [];
 
@@ -75,11 +77,11 @@ async function capture(browser) {
   });
   await new Promise(r => setTimeout(r, 800));
   const dialogText = await page.evaluate(() => {
-    const dialog = document.querySelector('[role="dialog"]');
+    const dialog = document.querySelector('dialog[open], [role="dialog"]');
     return dialog ? dialog.innerText : '';
   });
   const recChecked = await page.evaluate(() => {
-    const dialog = document.querySelector('[role="dialog"]');
+    const dialog = document.querySelector('dialog[open], [role="dialog"]');
     if (!dialog) return null;
     const labels = Array.from(dialog.querySelectorAll('label'));
     const recLabel = labels.find(l => /推荐页/.test(l.innerText || ''));
@@ -91,7 +93,7 @@ async function capture(browser) {
   results.push({ test: 'recommend-search-default-on', ok: dialogText.includes('搜索流') });
   // E2：勾选推荐页后出现安全提示与参数
   await page.evaluate(() => {
-    const dialog = document.querySelector('[role="dialog"]');
+    const dialog = document.querySelector('dialog[open], [role="dialog"]');
     if (!dialog) return;
     const labels = Array.from(dialog.querySelectorAll('label'));
     const recLabel = labels.find(l => /推荐页/.test(l.innerText || ''));
@@ -100,7 +102,7 @@ async function capture(browser) {
   });
   await new Promise(r => setTimeout(r, 500));
   const dialogAfterRec = await page.evaluate(() => {
-    const dialog = document.querySelector('[role="dialog"]');
+    const dialog = document.querySelector('dialog[open], [role="dialog"]');
     return dialog ? dialog.innerText : '';
   });
   results.push({ test: 'recommend-copy-no-auto-send', ok: dialogAfterRec.includes('不会自动发送招呼语、简历或回复') });
@@ -109,7 +111,7 @@ async function capture(browser) {
   results.push({ test: 'recommend-duplicate-note', ok: dialogAfterRec.includes('重复岗位不会占用') });
   // E3：只推荐页说明
   const searchUnchecked = await page.evaluate(() => {
-    const dialog = document.querySelector('[role="dialog"]');
+    const dialog = document.querySelector('dialog[open], [role="dialog"]');
     if (!dialog) return false;
     const labels = Array.from(dialog.querySelectorAll('label'));
     const searchLabel = labels.find(l => /搜索流/.test(l.innerText || ''));
@@ -119,7 +121,7 @@ async function capture(browser) {
   });
   await new Promise(r => setTimeout(r, 400));
   const dialogRecOnly = await page.evaluate(() => {
-    const dialog = document.querySelector('[role="dialog"]');
+    const dialog = document.querySelector('dialog[open], [role="dialog"]');
     return dialog ? dialog.innerText : '';
   });
   results.push({ test: 'recommend-only-hint', ok: searchUnchecked && dialogRecOnly.includes('推荐页') });
@@ -232,8 +234,10 @@ async function capture(browser) {
     if (!result.ok) allOk = false;
     console.log(`${result.ok ? 'PASS' : 'FAIL'} ${JSON.stringify(result)}`);
   }
-  await browser.close();
   if (!allOk) process.exitCode = 1;
+  } finally {
+    await browser.close();
+  }
 })().catch(error => {
   console.error(error);
   process.exitCode = 1;

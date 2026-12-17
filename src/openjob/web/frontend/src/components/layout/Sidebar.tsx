@@ -20,35 +20,44 @@ interface SidebarProps {
 }
 
 export function Sidebar({ pendingReplies: pendingRepliesProp }: SidebarProps) {
-  const [pendingReplies, setPendingReplies] = useState(pendingRepliesProp ?? 0)
+  const [monitorCount, setMonitorCount] = useState(pendingRepliesProp ?? 0)
+  const [inboxCount, setInboxCount] = useState(0)
   const location = useLocation()
   const activeKey = location.pathname
 
   useEffect(() => {
     if (pendingRepliesProp !== undefined) {
-      setPendingReplies(pendingRepliesProp)
+      setMonitorCount(pendingRepliesProp)
       return
     }
 
+    let alive = true
     const fetchPendingReplies = async () => {
       try {
         const [repliesRes, inboxRes] = await Promise.all([
-          fetch('/api/history/unresolved-replies/count'),
-          fetch('/api/inbox'),
+          fetch('/api/history/unresolved-replies/count', { cache: 'no-store' }),
+          fetch('/api/inbox', { cache: 'no-store' }),
         ])
-        const repliesData = await repliesRes.json().catch(() => ({}))
-        const inboxData = await inboxRes.json().catch(() => ({}))
-        setPendingReplies(
-          (Number(repliesData.count) || 0) + (Number(inboxData?.data?.pending_count) || 0),
-        )
+        if (!alive) return
+        if (repliesRes.ok) {
+          const repliesData = await repliesRes.json().catch(() => ({}))
+          if (alive) setMonitorCount(Number(repliesData?.count) || 0)
+        }
+        if (inboxRes.ok) {
+          const inboxData = await inboxRes.json().catch(() => ({}))
+          if (alive) setInboxCount(Number(inboxData?.data?.pending_count) || 0)
+        }
       } catch {
-        setPendingReplies(0)
+        /* 保持上次状态，避免瞬断闪烁 */
       }
     }
 
-    fetchPendingReplies()
-    const interval = setInterval(fetchPendingReplies, 30000)
-    return () => clearInterval(interval)
+    void fetchPendingReplies()
+    const interval = window.setInterval(fetchPendingReplies, 30000)
+    return () => {
+      alive = false
+      window.clearInterval(interval)
+    }
   }, [pendingRepliesProp])
 
   return (
@@ -63,35 +72,39 @@ export function Sidebar({ pendingReplies: pendingRepliesProp }: SidebarProps) {
       </NavLink>
 
       {/* 图标导航 */}
-      <nav className="flex min-h-0 flex-1 flex-col items-center justify-center gap-1">
-        {navItems.map(item => (
-          <NavLink
-            key={item.to}
-            to={item.to}
-            className={({ isActive }) =>
-              `group relative flex h-10 w-10 items-center justify-center rounded-2xl transition-soft ${
-                isActive
-                  ? 'bg-primary text-white shadow-pop'
-                  : 'text-muted hover:bg-surface-hover hover:text-foreground'
-              }`
-            }
-          >
-            <item.icon key={item.to === activeKey ? activeKey : 'idle'} className="nav-icon h-[18px] w-[18px]" strokeWidth={1.8} />
-            {/* Tooltip */}
-            <span
-              role="tooltip"
-              className="pointer-events-none absolute left-full z-50 ml-2.5 whitespace-nowrap rounded-control bg-ink px-2.5 py-1.5 text-xs text-shell opacity-0 shadow-pop transition-soft group-hover:translate-x-0 group-hover:opacity-100 -translate-x-1"
+      <nav aria-label="侧栏导航" className="flex min-h-0 flex-1 flex-col items-center justify-center gap-1">
+        {navItems.map(item => {
+          const badgeCount = item.to === '/monitor' ? monitorCount : item.to === '/inbox' ? inboxCount : 0
+          return (
+            <NavLink
+              key={item.to}
+              to={item.to}
+              aria-label={badgeCount > 0 ? `${item.label}（${badgeCount} 项待处理）` : item.label}
+              className={({ isActive }) =>
+                `group relative flex h-10 w-10 items-center justify-center rounded-2xl transition-soft ${
+                  isActive
+                    ? 'bg-primary text-white shadow-pop'
+                    : 'text-muted hover:bg-surface-hover hover:text-foreground'
+                }`
+              }
             >
-              {item.label}
-            </span>
-            {(item.to === '/monitor' || item.to === '/inbox') && pendingReplies > 0 && (
+              <item.icon key={item.to === activeKey ? activeKey : 'idle'} className="nav-icon h-[18px] w-[18px]" strokeWidth={1.8} aria-hidden="true" />
+              {/* Tooltip：悬停与键盘聚焦均可见 */}
               <span
-                className="absolute right-2 top-2 h-2 w-2 rounded-full bg-danger ring-2 ring-shell"
-                aria-label="有待处理事项"
-              />
-            )}
-          </NavLink>
-        ))}
+                role="tooltip"
+                className="pointer-events-none absolute left-full z-50 ml-2.5 whitespace-nowrap rounded-control bg-ink px-2.5 py-1.5 text-xs text-shell opacity-0 shadow-pop transition-soft -translate-x-1 group-hover:translate-x-0 group-hover:opacity-100 group-focus-visible:translate-x-0 group-focus-visible:opacity-100"
+              >
+                {badgeCount > 0 ? `${item.label} · ${badgeCount}` : item.label}
+              </span>
+              {badgeCount > 0 && (
+                <span
+                  aria-hidden="true"
+                  className="absolute right-2 top-2 h-2 w-2 rounded-full bg-danger ring-2 ring-shell"
+                />
+              )}
+            </NavLink>
+          )
+        })}
       </nav>
 
       {/* 底部版本标识：矮窗口下隐藏，避免把配置图标挤出可视区 */}

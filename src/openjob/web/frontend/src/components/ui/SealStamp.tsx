@@ -1,21 +1,24 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 
 /** 钤印：放行确认后的朱砂方印「准」。
  *  落印（stamp 曲线敲定）→ 短暂停留 → 消散（离场快于入场）。
  *  单条放行/批量放行共用；size 控制印面（单条 40px、批量 72px）。 */
 export function SealStamp({ size = 40, onDone }: { size?: number; onDone: () => void }) {
   const [leaving, setLeaving] = useState(false)
+  const onDoneRef = useRef(onDone)
+  onDoneRef.current = onDone
 
   useEffect(() => {
     const t1 = window.setTimeout(() => setLeaving(true), 620)
-    const t2 = window.setTimeout(onDone, 920)
+    const t2 = window.setTimeout(() => onDoneRef.current(), 920)
     return () => {
       window.clearTimeout(t1)
       window.clearTimeout(t2)
     }
-  }, [onDone])
+  }, [])
 
-  return (
+  return createPortal(
     <div
       role="status"
       aria-label="已放行"
@@ -37,6 +40,7 @@ export function SealStamp({ size = 40, onDone }: { size?: number; onDone: () => 
       >
         准
       </div>
-    </div>
+    </div>,
+    document.body,
   )
 }

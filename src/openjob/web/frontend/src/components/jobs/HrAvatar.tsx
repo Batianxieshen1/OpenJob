@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 
 /**
  * HR 头像：优先展示采集落盘的 BOSS 头像（/hr-avatars/ 静态路由），
@@ -16,6 +16,7 @@ export function HrAvatar({
   size?: number
 }) {
   const [failed, setFailed] = useState(false)
+  useEffect(() => { setFailed(false) }, [avatarPath])
   const filename = avatarPath ? avatarPath.split('/').pop() : ''
   const src = filename ? `/hr-avatars/${filename}` : ''
   if (src && !failed) {

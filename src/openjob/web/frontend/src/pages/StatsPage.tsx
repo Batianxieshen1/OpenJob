@@ -97,16 +97,16 @@ function DonutChart({ items, labels }: { items: NameCount[]; labels?: Record<str
   const top = items.slice(0, 5)
   const total = top.reduce((sum, i) => sum + i.count, 0) || 1
   return (
-    <div className="flex items-center gap-4">
-      <div className="relative h-[132px] w-[132px] shrink-0">
+    <div className="flex flex-col items-center gap-3 sm:flex-row xl:flex-col 2xl:flex-row">
+      <div className="relative h-[116px] w-[116px] shrink-0">
         <ResponsiveContainer width="100%" height="100%">
           <PieChart>
             <Pie
               data={top}
               dataKey="count"
               nameKey="name"
-              innerRadius={38}
-              outerRadius={62}
+              innerRadius={33}
+              outerRadius={54}
               paddingAngle={2}
               strokeWidth={0}
             >
@@ -116,12 +116,20 @@ function DonutChart({ items, labels }: { items: NameCount[]; labels?: Record<str
             </Pie>
             <Tooltip
               formatter={(value, name) => [`${value} 个`, displayName(String(name), labels)]}
-              contentStyle={{ borderRadius: 12, border: '1px solid rgb(var(--border-c))', fontSize: 12 }}
+              contentStyle={{
+                borderRadius: 12,
+                border: '1px solid rgb(var(--border-c))',
+                backgroundColor: 'rgb(var(--surface))',
+                color: 'rgb(var(--text))',
+                fontSize: 12,
+              }}
+              itemStyle={{ color: 'rgb(var(--text))' }}
+              labelStyle={{ color: 'rgb(var(--text-2))' }}
             />
           </PieChart>
         </ResponsiveContainer>
       </div>
-      <ul className="min-w-0 flex-1 space-y-1.5 text-xs">
+      <ul className="w-full min-w-0 flex-1 space-y-1.5 text-xs">
         {top.map((item, i) => (
           <li key={item.name} className="flex items-center justify-between gap-2">
             <span className="flex min-w-0 items-center gap-1.5 text-muted">
@@ -148,6 +156,7 @@ function ChipCloud({ items, accent = false }: { items: NameCount[]; accent?: boo
             key={item.name}
             className={cn(
               'inline-flex items-center gap-1 rounded-full border px-2.5 py-1 transition-soft',
+              size,
               ratio > 0.66 && accent
                 ? 'border-primary/40 bg-accent-soft text-primary'
                 : 'border-card-border bg-surface-hover text-muted'
@@ -156,7 +165,6 @@ function ChipCloud({ items, accent = false }: { items: NameCount[]; accent?: boo
           >
             {item.name}
             <span className="tabular-nums opacity-70">{item.count}</span>
-            <span className={cn('sr-only', size)}>{size}</span>
           </span>
         )
       })}
@@ -220,24 +228,38 @@ export default function StatsPage() {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
 
+  const [reloadTick, setReloadTick] = useState(0)
+
   useEffect(() => {
     const seq = ++fetchSeqRef.current
+    const controller = new AbortController()
     setLoading(true)
-    fetch(`/api/market/stats?scope=${scope}`)
-      .then(res => res.json())
+    fetch(`/api/market/stats?scope=${scope}`, { cache: 'no-store', signal: controller.signal })
+      .then(async res => {
+        const data = await res.json().catch(() => null)
+        if (!res.ok) {
+          const msg = data && typeof data === 'object' && 'error' in data ? String((data as { error?: unknown }).error || '') : ''
+          throw new Error(msg || `市场数据加载失败（HTTP ${res.status}）`)
+        }
+        if (!data || typeof data.total !== 'number') {
+          throw new Error('市场数据返回格式异常')
+        }
+        return data as MarketStats
+      })
       .then(data => {
         if (seq !== fetchSeqRef.current) return
         setStats(data)
         setError('')
       })
-      .catch(() => {
-        if (seq !== fetchSeqRef.current) return
-        setError('市场数据加载失败，请稍后重试')
+      .catch(err => {
+        if (controller.signal.aborted || seq !== fetchSeqRef.current) return
+        setError(err instanceof Error && err.message ? err.message : '市场数据加载失败，请稍后重试')
       })
       .finally(() => {
         if (seq === fetchSeqRef.current) setLoading(false)
       })
-  }, [scope])
+    return () => controller.abort()
+  }, [scope, reloadTick])
 
   const conclusions = useMemo(() => {
     if (!stats) return []
@@ -263,7 +285,7 @@ export default function StatsPage() {
     if (topCity) parts.push(`「${displayName(topCity.name)}」岗位最集中（占 ${share(topCity.count, stats.total)}%）`)
     if (topSkill) parts.push(`JD 里「${topSkill.name}」出现最多（${topSkill.count} 次），可以在简历里重点呼应`)
     if (campus) parts.push(`实习/校招类占 ${share(campus.count, stats.total)}%`)
-    return parts.join('；') + '。'
+    return parts.length > 0 ? `${parts.join('；')}。` : ''
   }, [stats, scope])
 
   if (loading) {
@@ -281,7 +303,20 @@ export default function StatsPage() {
   }
 
   if (error) {
-    return <div className="rise-in rounded-card border border-danger/40 bg-danger/5 px-4 py-3 text-sm text-danger">{error}</div>
+    return (
+      <div className="rise-in mx-auto max-w-[1440px]">
+        <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-card border border-danger/40 bg-danger/5 px-4 py-3 text-sm text-danger">
+          <span>{error}</span>
+          <button
+            type="button"
+            onClick={() => setReloadTick(t => t + 1)}
+            className="rounded-full border border-danger/40 px-3 py-1 text-xs font-semibold text-danger transition-soft hover:bg-danger/10"
+          >
+            重试
+          </button>
+        </div>
+      </div>
+    )
   }
 
   if (!stats || stats.total === 0) {

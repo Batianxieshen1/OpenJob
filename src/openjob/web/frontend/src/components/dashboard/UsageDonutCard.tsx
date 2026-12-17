@@ -23,19 +23,32 @@ function fmtTokens(n: number) {
 /** AI 用量环形卡：今日调用占近 7 日峰值的比例 + 费用摘要 */
 export function UsageDonutCard() {
   const [summary, setSummary] = useState<UsageSummary | null>(null)
+  const [failed, setFailed] = useState(false)
 
   useEffect(() => {
-    fetch('/api/usage/summary?days=7')
-      .then(res => res.json())
-      .then(setSummary)
-      .catch(() => {})
+    let alive = true
+    fetch('/api/usage/summary?days=7', { cache: 'no-store' })
+      .then(async res => {
+        if (!res.ok) throw new Error('failed')
+        return res.json()
+      })
+      .then((data: UsageSummary) => {
+        if (!alive) return
+        setSummary(data)
+        setFailed(false)
+      })
+      .catch(() => {
+        if (alive) setFailed(true)
+      })
+    return () => { alive = false }
   }, [])
 
-  if (!summary || summary.total.calls === 0) return null
-
-  const today = summary.days[0]
-  const peak = Math.max(...summary.days.map(d => d.calls), 1)
-  const pct = Math.min(100, Math.round(((today?.calls || 0) / peak) * 100))
+  const todayKey = new Date().toLocaleDateString('sv-SE')
+  const days = Array.isArray(summary?.days) ? summary.days : []
+  const today = days.find(d => d.date === todayKey) ?? null
+  const peak = Math.max(...days.map(d => d.calls), 1)
+  const totalCalls = summary?.total?.calls || 0
+  const pct = totalCalls > 0 ? Math.min(100, Math.round(((today?.calls || 0) / peak) * 100)) : 0
   const todayTokens = (today?.prompt_tokens || 0) + (today?.completion_tokens || 0)
 
   return (
@@ -62,13 +75,19 @@ export function UsageDonutCard() {
           <span className="text-[10px] text-muted">今日调用</span>
         </div>
       </div>
-      <div className="min-w-0">
+      <div className="min-w-0 flex-1">
         <h3 className="text-[15px] font-semibold">AI 用量</h3>
-        <ul className="mt-2 space-y-1 text-xs text-muted">
-          <li className="flex justify-between gap-3"><span>今日 tokens</span><span className="font-semibold text-foreground tabular-nums">{fmtTokens(todayTokens)}</span></li>
-          <li className="flex justify-between gap-3"><span>近 7 日调用</span><span className="font-semibold text-foreground tabular-nums">{summary.total.calls} 次</span></li>
-          <li className="flex justify-between gap-3"><span>近 7 日费用</span><span className="font-semibold text-foreground tabular-nums">¥{summary.total.estimated_cost.toFixed(2)}</span></li>
-        </ul>
+        {failed ? (
+          <p className="mt-2 text-xs text-muted">暂时无法读取用量记录。</p>
+        ) : totalCalls === 0 ? (
+          <p className="mt-2 text-xs leading-5 text-muted">近 7 日暂无 AI 调用，启动评分或简历改写后会自动统计 token 与费用。</p>
+        ) : (
+          <ul className="mt-2 space-y-1 text-xs text-muted">
+            <li className="flex justify-between gap-3"><span>今日 tokens</span><span className="font-semibold text-foreground tabular-nums">{fmtTokens(todayTokens)}</span></li>
+            <li className="flex justify-between gap-3"><span>近 7 日调用</span><span className="font-semibold text-foreground tabular-nums">{totalCalls} 次</span></li>
+            <li className="flex justify-between gap-3"><span>近 7 日费用</span><span className="font-semibold text-foreground tabular-nums">¥{(summary?.total?.estimated_cost ?? 0).toFixed(2)}</span></li>
+          </ul>
+        )}
       </div>
     </section>
   )

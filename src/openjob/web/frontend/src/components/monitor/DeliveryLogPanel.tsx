@@ -44,14 +44,19 @@ export function DeliveryLogPanel() {
   const [log, setLog] = useState<DeliveryLog | null>(null)
   const [expanded, setExpanded] = useState<number | null>(null)
   const [loaded, setLoaded] = useState(false)
+  const [error, setError] = useState('')
 
   const load = useCallback(async () => {
     try {
       const res = await fetch('/api/delivery-log?days=7', { cache: 'no-store' })
-      const payload = await res.json()
-      setLog(payload?.success ? (payload.data as DeliveryLog) : null)
-    } catch {
-      setLog(null)
+      const payload = await res.json().catch(() => null)
+      if (!res.ok || !payload?.success) {
+        throw new Error(payload?.error?.message || payload?.error || `加载投递记录失败（HTTP ${res.status}）`)
+      }
+      setLog(payload.data as DeliveryLog)
+      setError('')
+    } catch (err) {
+      setError(err instanceof Error ? err.message : '加载投递记录失败')
     } finally {
       setLoaded(true)
     }
@@ -60,6 +65,16 @@ export function DeliveryLogPanel() {
   useEffect(() => { load() }, [load])
 
   if (!loaded) return <PanelSkeleton variant="list" rows={3} />
+  if (error && !log) {
+    return (
+      <section className="rounded-module border border-danger/30 bg-danger/5 p-5">
+        <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-danger">
+          <span>投递记录加载失败：{error}</span>
+          <button type="button" className="rounded-control border border-danger/30 px-2.5 py-1 font-semibold hover:bg-danger/10" onClick={() => void load()}>重试</button>
+        </div>
+      </section>
+    )
+  }
   if (!log) return null
 
   return (

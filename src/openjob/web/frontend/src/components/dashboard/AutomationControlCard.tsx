@@ -49,7 +49,7 @@ export function AutomationControlCard({ activeTask, quota, modePending, onRunFul
           <div className={`text-[11px] ${dark ? 'text-shell/65 dark:text-white/65' : 'text-muted'}`}>今日已投递</div>
           <div className="mt-0.5 text-xl font-semibold tabular-nums">
             {quota.sent}
-            <span className="text-xs font-normal text-shell/65 dark:text-white/65"> / {quota.daily_limit}</span>
+            <span className={`text-xs font-normal ${dark ? 'text-shell/65 dark:text-white/65' : 'text-muted'}`}> / {quota.daily_limit}</span>
           </div>
         </div>
         <div className={`rounded-2xl px-3 py-2.5 ${dark ? 'bg-shell/8 dark:bg-white/5' : 'bg-surface-hover'}`}>
