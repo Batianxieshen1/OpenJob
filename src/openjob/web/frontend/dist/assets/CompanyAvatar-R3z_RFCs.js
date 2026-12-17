@@ -1,0 +1,6 @@
+import{p as c,u as n,s as i}from"./index-8JXGwQnV.js";/**
+ * @license lucide-react v0.378.0 - ISC
+ *
+ * This source code is licensed under the ISC license.
+ * See the LICENSE file in the root directory of this source tree.
+ */const u=c("Building2",[["path",{d:"M6 22V4a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v18Z",key:"1b4qmf"}],["path",{d:"M6 12H4a2 2 0 0 0-2 2v6a2 2 0 0 0 2 2h2",key:"i71pzd"}],["path",{d:"M18 9h2a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-2",key:"10jefs"}],["path",{d:"M10 6h4",key:"1itunk"}],["path",{d:"M10 10h4",key:"tcdvrf"}],["path",{d:"M10 14h4",key:"kelpxr"}],["path",{d:"M10 18h4",key:"1ulq68"}]]);function l({company:s,logoPath:t,size:e=20}){const[o,r]=n.useState(!1);n.useEffect(()=>{r(!1)},[t]);const a=t?t.split("/").pop():"",d=a?`/company-logos/${a}`:"";if(d&&!o)return i.jsx("img",{src:d,alt:"","aria-hidden":!0,width:e,height:e,onError:()=>r(!0),className:`shrink-0 border border-card-border bg-card object-cover ${e>=28?"rounded-lg":"rounded-md"}`});const h=(s||"?").trim().charAt(0).toUpperCase()||"?";return i.jsx("span",{"aria-hidden":!0,style:{width:e,height:e,fontSize:Math.max(10,Math.round(e*.45))},className:`flex shrink-0 items-center justify-center bg-primary/12 font-semibold text-primary ${e>=28?"rounded-lg":"rounded-md"}`,children:h})}export{u as B,l as C};
