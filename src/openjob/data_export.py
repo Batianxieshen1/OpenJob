@@ -6,18 +6,19 @@
 from __future__ import annotations
 
 import sqlite3
+import tempfile
 import zipfile
 from io import BytesIO
 from pathlib import Path
 
-# 允许进入导出包的数据目录成员（白名单制，防误打包敏感文件）
+# 允许进入导出包的数据目录成员（白名单制，防误打包敏感文件；不含 hr_avatars 个人照片）
 _ALLOWED_DATA_ENTRIES = (
     "resumes",
     "resume_materials.xlsx",
     "resume_materials.index.json",
     "usage.jsonl",
     "weekly_reports",
-    "assets",  # 公司 Logo（jobs.company_logo_path 指向 data/assets/logos/，迁移恢复必需）
+    "assets/logos",  # 公司 Logo（jobs.company_logo_path 指向 data/assets/logos/，迁移恢复必需；排除 hr_avatars）
 )
 
 
@@ -29,11 +30,18 @@ def build_export_archive(base_dir: Path, *, include_resumes: bool = True) -> byt
 
     buffer = BytesIO()
     with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as archive:
-        # 1) 数据库快照（在线备份到同目录临时文件再落 zip，兼容 WAL）
-        snapshot_tmp = db_path.with_suffix(".db.export-snapshot")
-        src = sqlite3.connect(str(db_path))
+        # 1) 数据库快照（在线备份到唯一临时文件再落 zip，兼容 WAL 且避免并发竞争）
+        tmp_handle = tempfile.NamedTemporaryFile(
+            dir=db_path.parent,
+            prefix=".openjob-export-",
+            suffix=".db",
+            delete=False,
+        )
+        snapshot_tmp = Path(tmp_handle.name)
+        tmp_handle.close()
+        src = sqlite3.connect(str(db_path), timeout=15.0)
         try:
-            dest = sqlite3.connect(str(snapshot_tmp))
+            dest = sqlite3.connect(str(snapshot_tmp), timeout=15.0)
             try:
                 src.backup(dest)
             finally:

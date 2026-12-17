@@ -8,7 +8,7 @@ from typing import Any, Iterable
 
 
 SCORE_SCOPES = {"pending", "failed", "selected", "all_scored"}
-PREFILTER_PREFIXES = ("预筛不通过:", "AI评分失败:", "AI 评分失败:", "评分失败:")
+PREFILTER_PREFIXES = ("预筛不通过:", "AI评分失败", "AI 评分失败", "评分失败")
 
 
 def validate_options(
@@ -65,7 +65,7 @@ def _is_ai_scored(job: dict[str, Any]) -> bool:
 def _is_retryable_failure(job: dict[str, Any]) -> bool:
 	if job.get("score_failure_json"):
 		return True
-	return str(job.get("score_reason") or "").startswith(("AI评分失败:", "AI 评分失败:", "评分失败:"))
+	return str(job.get("score_reason") or "").startswith(("AI评分失败", "AI 评分失败", "评分失败"))
 
 
 def _query_jobs(conn: sqlite3.Connection, options: dict[str, Any]) -> list[dict[str, Any]]:

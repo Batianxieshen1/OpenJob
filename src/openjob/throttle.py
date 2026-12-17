@@ -21,7 +21,8 @@ class RequestThrottle:
         elapsed = time.time() - self._last_request_time
         mean = (self._delay_min + self._delay_max) / 2
         std = (self._delay_max - self._delay_min) / 4
-        base_sleep = max(0, random.gauss(mean, std) - elapsed)
+        target_delay = min(max(random.gauss(mean, std), self._delay_min), self._delay_max)
+        base_sleep = max(0.0, target_delay - elapsed)
 
         # 5% chance of a longer pause — mimics human hesitation
         if random.random() < 0.05:
@@ -135,7 +136,7 @@ class SendWindowChecker:
                 return f"下个窗口: {start_h:02d}:{start_m:02d}"
         # All windows have passed today
         if self._windows:
-            first = self._windows[0]
+            first = sorted(self._windows)[0]
             return f"今日窗口已过，明日 {first[0]:02d}:{first[1]:02d} 开始"
         return ""
 

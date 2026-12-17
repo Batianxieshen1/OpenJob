@@ -73,7 +73,8 @@ def find_browser_executable(engine: str) -> tuple[str, str] | None:
         candidates = _which_candidates(engine)
     for candidate in candidates:
         if Path(candidate).is_file():
-            kind = "edge" if "edge" in candidate.lower() else "chrome"
+            exe_name = Path(candidate).name.lower()
+            kind = "edge" if ("msedge" in exe_name or "edge" in exe_name) else "chrome"
             return candidate, kind
     return None
 
@@ -103,12 +104,19 @@ def launch_browser(engine: str, data_dir: Path, port: int = 9222) -> dict:
     if existing:
         existing_name = str(existing.get("Browser") or "")
         lower_name = existing_name.lower()
-        existing_kind = "edge" if ("edge" in lower_name or lower_name.startswith("edg/")) else "chrome"
-        if engine != "auto" and engine != existing_kind:
+        if "edge" in lower_name or lower_name.startswith("edg/"):
+            existing_kind = "edge"
+        elif "chromium" in lower_name or lower_name.startswith("chromium/"):
+            existing_kind = "chromium"
+        elif "chrome" in lower_name or lower_name.startswith("chrome/"):
+            existing_kind = "chrome"
+        else:
+            existing_kind = "unknown"
+        if (engine != "auto" and engine != existing_kind) or existing_kind not in {"chrome", "edge"}:
             return {
                 "ok": False,
                 "engine": engine,
-                "error": f"9222 端口已被 {existing_name or '其他浏览器'} 占用；请先关闭它，再启动 {_ENGINE_LABELS[engine]}。",
+                "error": f"{port} 端口已被 {existing_name or '其他浏览器'} 占用；请先关闭它，再启动 {_ENGINE_LABELS[engine]}。",
             }
         return {
             "ok": True,

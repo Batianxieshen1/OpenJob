@@ -214,22 +214,14 @@ def validate_assembled(
         return blocking, warnings
 
     # 事实完整性：新增事实（编造）/新增占位符/丢失核心事实（联系方式等）
-    # 素材库可信事实并入允许集合：只放宽“事实确实来自选中素材”的情况
-    raw_issues = _find_blocking_integrity_issues(assembled_md, base_resume)
-    if trusted_material_text:
-        import re as _re
-
-        allowed = {
-            tok.strip().lower()
-            for tok in _re.split(r"[\s,，、;；.。/()（）\-]+", trusted_material_text)
-            if len(tok.strip()) >= 2
-        }
-        blocking.extend(
-            issue for issue in raw_issues
-            if not any(tok in issue.lower() for tok in allowed)
+    # 素材库可信事实按 token 逐项并入允许集合，防止任意 2 字词误放行整条编造报错
+    blocking.extend(
+        _find_blocking_integrity_issues(
+            assembled_md,
+            base_resume,
+            extra_trusted_text=trusted_material_text or "",
         )
-    else:
-        blocking.extend(raw_issues)
+    )
 
     # 过程性措辞
     artifacts = _find_resume_artifacts(assembled_md)

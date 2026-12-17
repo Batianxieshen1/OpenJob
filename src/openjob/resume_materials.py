@@ -163,98 +163,99 @@ def parse_workbook(content: bytes, *, filename: str) -> MaterialLibrary:
     except Exception as exc:
         raise MaterialLibraryError(f"XLSX 无法解析：{exc}") from exc
 
-    if SHEET_NAME not in workbook.sheetnames:
-        raise MaterialLibraryError(f"缺少名为「{SHEET_NAME}」的工作表")
-    sheet = workbook[SHEET_NAME]
+    try:
+        if SHEET_NAME not in workbook.sheetnames:
+            raise MaterialLibraryError(f"缺少名为「{SHEET_NAME}」的工作表")
+        sheet = workbook[SHEET_NAME]
 
-    rows_iter = sheet.iter_rows(values_only=True)
-    header_row = next(rows_iter, None)
-    if header_row is None:
-        raise MaterialLibraryError("工作表为空：第一行必须是列名")
+        rows_iter = sheet.iter_rows(values_only=True)
+        header_row = next(rows_iter, None)
+        if header_row is None:
+            raise MaterialLibraryError("工作表为空：第一行必须是列名")
 
-    headers = [_cell(h) for h in header_row]
-    missing = [h for h in REQUIRED_HEADERS if h not in headers]
-    if missing:
-        raise MaterialLibraryError(f"缺少必需列：{'、'.join(missing)}")
-    # Optional columns are read when present and default to empty for legacy
-    # 16-column libraries.
-    index_of = {name: headers.index(name) for name in headers}
+        headers = [_cell(h) for h in header_row]
+        missing = [h for h in REQUIRED_HEADERS if h not in headers]
+        if missing:
+            raise MaterialLibraryError(f"缺少必需列：{'、'.join(missing)}")
+        # Optional columns are read when present and default to empty for legacy
+        # 16-column libraries.
+        index_of = {name: headers.index(name) for name in headers}
 
-    items: list[dict] = []
-    seen_ids: set[str] = set()
-    row_no = 1
-    for row in rows_iter:
-        row_no += 1
-        cells = list(row or [])
-        if not any(_cell(c) for c in cells):
-            continue  # 空行跳过，但不能用它绕过“至少一条素材”
+        items: list[dict] = []
+        seen_ids: set[str] = set()
+        row_no = 1
+        for row in rows_iter:
+            row_no += 1
+            cells = list(row or [])
+            if not any(_cell(c) for c in cells):
+                continue  # 空行跳过，但不能用它绕过“至少一条素材”
 
-        item: dict = {}
-        item["id"] = _validate_id(_cell(cells[index_of["id"]]) if index_of["id"] < len(cells) else "", row_no)
-        if item["id"] in EXAMPLE_ROW_MARKERS:
-            continue  # 模板示例行永不进入正式素材库
-        if item["id"] in seen_ids:
-            raise MaterialLibraryError(f"第 {row_no} 行：重复 id「{item['id']}」")
-        seen_ids.add(item["id"])
+            item: dict = {}
+            item["id"] = _validate_id(_cell(cells[index_of["id"]]) if index_of["id"] < len(cells) else "", row_no)
+            if item["id"] in EXAMPLE_ROW_MARKERS:
+                continue  # 模板示例行永不进入正式素材库
+            if item["id"] in seen_ids:
+                raise MaterialLibraryError(f"第 {row_no} 行：重复 id「{item['id']}」")
+            seen_ids.add(item["id"])
 
-        item["type"] = _validate_type(_cell(cells[index_of["type"]]) if index_of["type"] < len(cells) else "", row_no)
+            item["type"] = _validate_type(_cell(cells[index_of["type"]]) if index_of["type"] < len(cells) else "", row_no)
 
-        for field in ("title", "description"):
-            raw = _cell(cells[index_of[field]]) if index_of[field] < len(cells) else ""
-            low, high = _TEXT_LIMITS[field]
-            if not (low <= len(raw) <= high):
-                raise MaterialLibraryError(f"第 {row_no} 行：{field} 长度必须为 {low}-{high} 字符")
-            item[field] = raw
+            for field in ("title", "description"):
+                raw = _cell(cells[index_of[field]]) if index_of[field] < len(cells) else ""
+                low, high = _TEXT_LIMITS[field]
+                if not (low <= len(raw) <= high):
+                    raise MaterialLibraryError(f"第 {row_no} 行：{field} 长度必须为 {low}-{high} 字符")
+                item[field] = raw
 
-        for field in (
-            "organization", "city", "role", "source", "notes",
-            "certificate_number", "award_level", "award_ratio",
-        ):
-            idx = index_of.get(field)
-            raw = _cell(cells[idx]) if idx is not None and idx < len(cells) else ""
-            low, high = _TEXT_LIMITS[field]
-            if len(raw) > high:
-                raise MaterialLibraryError(f"第 {row_no} 行：{field} 超过 {high} 字符上限")
-            item[field] = raw
+            for field in (
+                "organization", "city", "role", "source", "notes",
+                "certificate_number", "award_level", "award_ratio",
+            ):
+                idx = index_of.get(field)
+                raw = _cell(cells[idx]) if idx is not None and idx < len(cells) else ""
+                low, high = _TEXT_LIMITS[field]
+                if len(raw) > high:
+                    raise MaterialLibraryError(f"第 {row_no} 行：{field} 超过 {high} 字符上限")
+                item[field] = raw
 
-        item["start_date"] = _validate_date(
-            _cell(cells[index_of["start_date"]]) if index_of["start_date"] < len(cells) else "",
-            row_no, "start_date",
-        )
-        end_raw = _cell(cells[index_of["end_date"]]) if index_of["end_date"] < len(cells) else ""
-        item["end_date"] = _validate_date(end_raw, row_no, "end_date")
-        if (
-            item["start_date"] and item["end_date"] and item["end_date"] != "至今"
-            and item["end_date"] < item["start_date"]
-        ):
-            raise MaterialLibraryError(f"第 {row_no} 行：end_date 不得早于 start_date")
+            item["start_date"] = _validate_date(
+                _cell(cells[index_of["start_date"]]) if index_of["start_date"] < len(cells) else "",
+                row_no, "start_date",
+            )
+            end_raw = _cell(cells[index_of["end_date"]]) if index_of["end_date"] < len(cells) else ""
+            item["end_date"] = _validate_date(end_raw, row_no, "end_date")
+            if item["start_date"] and item["end_date"] and item["end_date"] != "至今":
+                start_cmp = item["start_date"] if len(item["start_date"]) == 7 else f"{item['start_date']}-01"
+                end_cmp = item["end_date"] if len(item["end_date"]) == 7 else f"{item['end_date']}-12"
+                if end_cmp < start_cmp:
+                    raise MaterialLibraryError(f"第 {row_no} 行：end_date 不得早于 start_date")
 
-        item["achievements"] = _cell(cells[index_of["achievements"]]) if index_of["achievements"] < len(cells) else ""
-        if len(item["achievements"]) > 2000:
-            raise MaterialLibraryError(f"第 {row_no} 行：achievements 超过 2000 字符上限")
-        bullet_idx = index_of.get("resume_bullets")
-        item["resume_bullets"] = _cell(cells[bullet_idx]) if bullet_idx is not None and bullet_idx < len(cells) else ""
-        if len(item["resume_bullets"]) > 2000:
-            raise MaterialLibraryError(f"第 {row_no} 行：resume_bullets 超过 2000 字符上限")
+            item["achievements"] = _cell(cells[index_of["achievements"]]) if index_of["achievements"] < len(cells) else ""
+            if len(item["achievements"]) > 2000:
+                raise MaterialLibraryError(f"第 {row_no} 行：achievements 超过 2000 字符上限")
+            bullet_idx = index_of.get("resume_bullets")
+            item["resume_bullets"] = _cell(cells[bullet_idx]) if bullet_idx is not None and bullet_idx < len(cells) else ""
+            if len(item["resume_bullets"]) > 2000:
+                raise MaterialLibraryError(f"第 {row_no} 行：resume_bullets 超过 2000 字符上限")
 
-        item["skills"] = split_cell_list(cells[index_of["skills"]] if index_of["skills"] < len(cells) else None)
-        item["keywords"] = split_cell_list(cells[index_of["keywords"]] if index_of["keywords"] < len(cells) else None)
-        item["target_directions"] = split_cell_list(
-            cells[index_of["target_directions"]] if index_of["target_directions"] < len(cells) else None
-        )
+            item["skills"] = split_cell_list(cells[index_of["skills"]] if index_of["skills"] < len(cells) else None)
+            item["keywords"] = split_cell_list(cells[index_of["keywords"]] if index_of["keywords"] < len(cells) else None)
+            item["target_directions"] = split_cell_list(
+                cells[index_of["target_directions"]] if index_of["target_directions"] < len(cells) else None
+            )
 
-        allowed_raw = _cell(cells[index_of["resume_allowed"]]) if index_of["resume_allowed"] < len(cells) else ""
-        item["resume_allowed"] = _validate_bool(allowed_raw, row_no)
-        item["priority"] = _validate_priority(
-            _cell(cells[index_of["priority"]]) if index_of["priority"] < len(cells) else "", row_no
-        )
+            allowed_raw = _cell(cells[index_of["resume_allowed"]]) if index_of["resume_allowed"] < len(cells) else ""
+            item["resume_allowed"] = _validate_bool(allowed_raw, row_no)
+            item["priority"] = _validate_priority(
+                _cell(cells[index_of["priority"]]) if index_of["priority"] < len(cells) else "", row_no
+            )
 
-        items.append(item)
+            items.append(item)
 
-    if not items:
-        raise MaterialLibraryError("至少需要一条素材数据行（空行不算）")
-
-    workbook.close()
+        if not items:
+            raise MaterialLibraryError("至少需要一条素材数据行（空行不算）")
+    finally:
+        workbook.close()
     return MaterialLibrary(
         items=items,
         source_name=filename,
@@ -305,9 +306,11 @@ def load_index(index_path: Path) -> MaterialLibrary:
         data = json.loads(index_path.read_text(encoding="utf-8"))
     except FileNotFoundError as exc:
         raise MaterialLibraryError("素材库索引不存在，请重新上传 XLSX") from exc
-    except json.JSONDecodeError as exc:
+    except (json.JSONDecodeError, UnicodeDecodeError, OSError) as exc:
         raise MaterialLibraryError("素材库索引损坏，请重新上传 XLSX 或刷新索引") from exc
 
+    if not isinstance(data, dict):
+        raise MaterialLibraryError("素材库索引为空或损坏")
     items = data.get("items")
     if not isinstance(items, list) or not items:
         raise MaterialLibraryError("素材库索引为空或损坏")

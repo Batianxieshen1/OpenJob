@@ -574,12 +574,14 @@ def _wait_for_chat_page(
             if job is None or _chat_target_matches_job(target_id, job):
                 return {"success": True, "target_id": target_id}
         if job is not None:
+            excluded = excluded_target_ids or set()
             for candidate in get_page_targets():
                 candidate_id = str(candidate.get("targetId") or "")
                 candidate_url = str(candidate.get("url") or "")
                 if (
                     candidate_id
                     and candidate_id != target_id
+                    and candidate_id not in excluded
                     and "/web/geek/chat" in candidate_url
                     and _chat_target_matches_job(candidate_id, job)
                 ):
@@ -783,12 +785,13 @@ def _submit_chat_prefilled_background(target_id: str) -> dict:
     (() => {
         const input = document.querySelector('#chat-input');
         if (!input) return JSON.stringify({success: false, error: 'no_chat_input'});
-        const value = String(input.value || '').trim();
+        const raw = input.value !== undefined ? input.value : (input.innerText || input.textContent || '');
+        const value = String(raw || '').trim();
         if (!value) return JSON.stringify({success: false, error: 'no_prefilled_greeting'});
         const send = document.querySelector('.btn-send:not(.disabled), .send-message:not(.disabled)');
         if (!send) return JSON.stringify({success: false, error: 'send_button_missing'});
         send.click();
-        return JSON.stringify({success: true});
+        return JSON.stringify({success: true, prefilled_text: value});
     })()
     """))
     if result.get("error") == "no_prefilled_greeting":
@@ -1021,6 +1024,15 @@ def _send_greeting_once(job: dict, greeting: str, throttle_config: dict, boss_de
             if not popup_result.get("success"):
                 return popup_result, target_id
             contact_action = str(popup_result.get("action") or "no_popup")
+            if contact_action == "preset_confirmed":
+                close_tab(target_id)
+                console.print("[yellow]    ! 平台招呼语弹窗不可编辑，已确认发送账号默认招呼语（未重复发送定制文案）[/yellow]")
+                return {
+                    "success": True,
+                    "verified": True,
+                    "first_contact": True,
+                    "history_detail": "平台招呼语弹窗不可编辑，已确认发送账号默认招呼语（未替换为定制文案）",
+                }, None
             chat_ready = _wait_for_chat_page(
                 target_id,
                 stop_event,
@@ -1135,11 +1147,13 @@ def _send_greeting_once(job: dict, greeting: str, throttle_config: dict, boss_de
             "history_detail": "会话中已存在我方发送的消息（可能此前已手动打过招呼），系统未重复发送，按已完成记录",
         }, None
 
+    verify_greeting = greeting
     if boss_default:
         # boss_default：只点发送，不打字（输入框内容是 BOSS 预填的账号默认招呼语）
         submit_result = _submit_chat_prefilled_background(target_id)
         if not submit_result.get("success"):
             return submit_result, target_id
+        verify_greeting = str(submit_result.get("prefilled_text") or "")
     else:
         submit_result = _submit_chat_message_background(target_id, greeting)
         if not submit_result.get("success"):
@@ -1165,7 +1179,7 @@ def _send_greeting_once(job: dict, greeting: str, throttle_config: dict, boss_de
         if _sleep_or_stop(0.5, stop_event):
             close_tab(target_id)
             return {"success": False, "error": "stopped", "history_detail": "用户已请求停止", "skip_backoff": True}, None
-        delivery_state = _message_delivery_state(target_id, greeting)
+        delivery_state = _message_delivery_state(target_id, verify_greeting)
         if delivery_state == "failed":
             return {
                 "success": False,
@@ -1177,10 +1191,10 @@ def _send_greeting_once(job: dict, greeting: str, throttle_config: dict, boss_de
             if _sleep_or_stop(2, stop_event):
                 close_tab(target_id)
                 return {"success": False, "error": "stopped", "history_detail": "用户已请求停止", "skip_backoff": True}, None
-            if _message_delivery_state(target_id, greeting) == "delivered":
+            if _message_delivery_state(target_id, verify_greeting) == "delivered":
                 close_tab(target_id)
                 return {"success": True, "verified": True}, None
-            if _verify_greeting_in_chat_list(job, greeting, stop_event):
+            if _verify_greeting_in_chat_list(job, verify_greeting, stop_event):
                 close_tab(target_id)
                 return {
                     "success": True,
@@ -1194,7 +1208,7 @@ def _send_greeting_once(job: dict, greeting: str, throttle_config: dict, boss_de
                 "skip_backoff": True,
             }, target_id
 
-    if _verify_greeting_in_chat_list(job, greeting, stop_event):
+    if _verify_greeting_in_chat_list(job, verify_greeting, stop_event):
         close_tab(target_id)
         return {
             "success": True,
@@ -1363,16 +1377,17 @@ def send_greetings(config: dict, force: bool = False, skip_day_off: bool = False
                 progress.update(task, advance=1)
                 continue
 
-            recheck_issues = _greeting_fact_recheck_issues(db, job, config)
-            if recheck_issues:
-                job_id = str(job.get("id") or "")
-                detail = "；".join(recheck_issues[:5])
-                console.print(f"[yellow]    ! 事实复检未通过，已拦截：{job.get('company', '')} - {job.get('title', '')}[/yellow]")
-                add_history(db, job_id, "send_blocked_fact_recheck", detail)
-                send_report["attempted_count"] += 1
-                send_report["failed_count"] += 1
-                progress.update(task, advance=1)
-                continue
+            if not boss_default:
+                recheck_issues = _greeting_fact_recheck_issues(db, job, config)
+                if recheck_issues:
+                    job_id = str(job.get("id") or "")
+                    detail = "；".join(recheck_issues[:5])
+                    console.print(f"[yellow]    ! 事实复检未通过，已拦截：{job.get('company', '')} - {job.get('title', '')}[/yellow]")
+                    add_history(db, job_id, "send_blocked_fact_recheck", detail)
+                    send_report["attempted_count"] += 1
+                    send_report["failed_count"] += 1
+                    progress.update(task, advance=1)
+                    continue
 
             if not _is_sendable_platform_url(job):
                 job_id = str(job.get("id") or "")

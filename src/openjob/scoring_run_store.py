@@ -75,6 +75,7 @@ def update_scoring_run(
 	error: str | None = None,
 	resume_source: str | None = None,
 	resume_sha256: str | None = None,
+	allow_resume: bool = False,
 ) -> dict[str, Any] | None:
 	sets = ["updated_at = CURRENT_TIMESTAMP"]
 	params: list[Any] = []
@@ -97,8 +98,12 @@ def update_scoring_run(
 		sets.extend(["finished_at = NULL", "pause_reason = NULL", "error = NULL"])
 	params.append(run_id)
 	where = "id = ?"
-	if status in {"running", "paused"}:
+	if status == "running" and not allow_resume:
+		where += " AND status NOT IN ('paused', 'completed', 'completed_with_errors', 'failed', 'stopped')"
+	elif status in {"running", "paused"}:
 		where += " AND status NOT IN ('completed', 'completed_with_errors', 'failed', 'stopped')"
+	elif status == "failed":
+		where += " AND status != 'stopped'"
 	db = get_db(db_path)
 	try:
 		db.execute(f"UPDATE scoring_runs SET {', '.join(sets)} WHERE {where}", params)

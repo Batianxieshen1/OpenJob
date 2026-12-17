@@ -369,7 +369,7 @@ class ScorerTokenResilienceTests(unittest.TestCase):
         compact_prompt = call_ai.call_args_list[1].args[0]
         self.assertLess(len(compact_prompt), len(full_prompt))
         self.assertIn("为适配模型上下文已裁剪", compact_prompt)
-        self.assertEqual(call_ai.call_args_list[1].args[2], 128)
+        self.assertEqual(call_ai.call_args_list[1].args[2], 1024)
 
     def test_output_limit_retries_once_with_lower_single_request_limit(self):
         db = MagicMock()
@@ -401,7 +401,8 @@ class ScorerTokenResilienceTests(unittest.TestCase):
 
         self.assertEqual((scored, filtered), (1, 0))
         self.assertEqual(call_ai.call_count, 2)
-        self.assertEqual(call_ai.call_args_list[1].args[2], 128)
+        self.assertLess(call_ai.call_args_list[1].args[2], 4096)
+        self.assertGreaterEqual(call_ai.call_args_list[1].args[2], 768)
         self.assertTrue(any("降低输出 Token 上限后重试评分" in message for message in logs))
 
     def test_truncated_score_retries_with_larger_output_limit(self):

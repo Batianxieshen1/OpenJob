@@ -678,6 +678,7 @@ class BossCollector:
             try:
                 for city, city_code, keyword in combos:
                     if hooks.stop_event is not None and hooks.stop_event.is_set():
+                        _record_recommendation_phase("stopped", "user_stopped", "用户已停止", final=True, cards=total_cards, pages=page_no)
                         return PlatformCollectionResult(self.platform, "stopped", "user_stopped", "用户已停止")
                     for page in range(1, request.max_pages + 1):
                         if hooks.stop_event is not None and hooks.stop_event.is_set():
@@ -745,12 +746,17 @@ class BossCollector:
                             if outcome.startswith("limited:"):
                                 return limited(outcome.split(":", 1)[1])
                     if page < request.max_pages and _wait_or_stop(hooks.stop_event, 0.2 * delay_multiplier, self.sleep):
+                        source_results["search"] = {
+                            "status": "stopped", "reason_code": "user_stopped", "message": "用户已停止",
+                            "counts": {"pages": page},
+                        }
                         return PlatformCollectionResult(self.platform, "stopped", "user_stopped", "用户已停止")
             finally:
-                source_results["search"] = {
-                    "status": "completed", "reason_code": "search_exhausted", "message": "搜索流完成",
-                    "counts": {"pages": request.max_pages},
-                }
+                if "search" not in source_results:
+                    source_results["search"] = {
+                        "status": "completed", "reason_code": "search_exhausted", "message": "搜索流完成",
+                        "counts": {"pages": request.max_pages},
+                    }
             return PlatformCollectionResult(self.platform, "completed", "search_exhausted", "BOSS 搜索结果已采集完毕")
 
         def _collect_recommendation_source() -> PlatformCollectionResult:
@@ -776,6 +782,7 @@ class BossCollector:
                     is_end_of_feed=False,
                 ):
                     if hooks.stop_event is not None and hooks.stop_event.is_set():
+                        _record_recommendation_phase("stopped", "user_stopped", "用户已停止", final=True, cards=total_cards, pages=page_no)
                         return PlatformCollectionResult(self.platform, "stopped", "user_stopped", "用户已停止")
                     hooks.on_event(phase="loading_recommendation", page=page_no, message=f"BOSS 推荐页第 {page_no} 轮")
                     try:
@@ -810,6 +817,9 @@ class BossCollector:
                         return PlatformCollectionResult(self.platform, "stopped", "user_stopped", "用户已停止")
                     raw_payload = self.browser.evaluate(worker_target, JS_EXTRACT_RECOMMEND_LIST)
                     batch = parse_recommendation_payload(raw_payload)
+                    if batch.is_end_of_feed:
+                        reason_code, message = "recommendation_feed_exhausted", "BOSS 推荐页已到最后一页"
+                        break
                     if not batch.has_expected_content:
                         # 解析不支持 ≠ 空结果：显式 shortage，不建风险锁，不伪装成功
                         reason_code, message = "recommendation_parser_unsupported", "BOSS 推荐页结构无法识别（可能已改版）；未采集"
@@ -819,9 +829,6 @@ class BossCollector:
                     new_in_round = len(round_paths - seen_urls)
                     seen_urls |= round_paths
                     total_cards += len(batch.cards)
-                    if batch.is_end_of_feed:
-                        reason_code, message = "recommendation_feed_exhausted", "BOSS 推荐页已到最后一页"
-                        break
                     processed_this_run = 0 if page_no == 1 else processed_cards
                     for card in batch.cards:
                         if hooks.stop_event is not None and hooks.stop_event.is_set():
@@ -868,6 +875,7 @@ class BossCollector:
                         break
                     page_no += 1
                     if _wait_or_stop(hooks.stop_event, 0.2 * delay_multiplier, self.sleep):
+                        _record_recommendation_phase("stopped", "user_stopped", "用户已停止", final=True, cards=total_cards, pages=page_no)
                         return PlatformCollectionResult(self.platform, "stopped", "user_stopped", "用户已停止")
             finally:
                 if not phase_final:

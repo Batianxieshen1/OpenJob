@@ -161,8 +161,14 @@ def _find_missing_core_facts(markdown_text: str, base_resume: str) -> list[str]:
 def _find_blocking_integrity_issues(
     markdown_text: str,
     base_resume: str,
+    extra_trusted_text: str = "",
 ) -> list[str]:
-    """Return issues that must prevent a resume from being marked ready."""
+    """Return issues that must prevent a resume from being marked ready.
+
+    ``extra_trusted_text`` (e.g. selected materials) expands the trusted corpus for
+    new-fact/placeholder checks **per extracted token**, while core facts from
+    ``base_resume`` must never be dropped.
+    """
     issues: list[str] = []
 
     missing_core_facts = _find_missing_core_facts(markdown_text, base_resume)
@@ -172,14 +178,15 @@ def _find_blocking_integrity_issues(
             + ", ".join(missing_core_facts[:8])
         )
 
-    new_facts = _find_new_fact_tokens(markdown_text, base_resume)
+    trusted_corpus = f"{base_resume}\n{extra_trusted_text}" if extra_trusted_text else base_resume
+    new_facts = _find_new_fact_tokens(markdown_text, trusted_corpus)
     if new_facts:
         issues.append(
             "事实完整性校验失败：模型新增了原始简历中不存在的数据："
             + ", ".join(new_facts[:8])
         )
 
-    new_placeholders = _find_new_placeholders(markdown_text, base_resume)
+    new_placeholders = _find_new_placeholders(markdown_text, trusted_corpus)
     if new_placeholders:
         issues.append(
             "占位符校验失败：模型新增或改写了占位符："
@@ -277,12 +284,19 @@ def _render_pdf_via_cdp(html_content: str, output_path: Path) -> bool:
     import tempfile
     import time
 
-    temp_html = Path(tempfile.gettempdir()) / "openjob_resume.html"
-    temp_html.write_text(html_content, encoding="utf-8")
-    file_url = f"file:///{temp_html.as_posix()}"
-
+    temp_html: Path | None = None
     target_id = None
     try:
+        with tempfile.NamedTemporaryFile(
+            mode="w",
+            encoding="utf-8",
+            prefix="openjob_resume_",
+            suffix=".html",
+            delete=False,
+        ) as handle:
+            handle.write(html_content)
+            temp_html = Path(handle.name)
+        file_url = temp_html.resolve().as_uri()
         target_id = new_tab(file_url, background=True)
         if not target_id:
             return False
@@ -297,7 +311,8 @@ def _render_pdf_via_cdp(html_content: str, output_path: Path) -> bool:
     finally:
         if target_id:
             close_tab(target_id)
-        temp_html.unlink(missing_ok=True)
+        if temp_html is not None:
+            temp_html.unlink(missing_ok=True)
 
 
 def generate_tailored_resume(job_id: str, config: dict) -> Path | None:

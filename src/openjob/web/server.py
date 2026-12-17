@@ -17,7 +17,7 @@ import time
 from copy import deepcopy
 from pathlib import Path
 from socketserver import ThreadingMixIn
-from threading import Event, Lock
+from threading import Event, Lock, RLock
 from uuid import uuid4
 from wsgiref.simple_server import WSGIServer, make_server
 
@@ -128,6 +128,9 @@ app = Bottle()
 
 task_runner = WorkbenchTaskRunner()
 job_mutation_lock = Lock()
+config_lock = RLock()
+task_log_lock = Lock()
+MAX_UPLOAD_BYTES = 10 * 1024 * 1024
 
 
 class ThreadingWSGIServer(ThreadingMixIn, WSGIServer):
@@ -167,9 +170,11 @@ def set_base_dir(base_dir: Path | str) -> None:
 	DATA_DIR = BASE_DIR / "data"
 	RESUME_DIR = DATA_DIR / "resumes"
 	CONFIG_PATH = BASE_DIR / "config.yaml"
+	from openjob import db as db_module
 	from openjob.ai import greeter as greeter_module
 	from openjob.ai.resume_engine import engine as resume_engine
 
+	db_module.DB_PATH = DATA_DIR / "openjob.db"
 	greeter_module.RUNTIME_DB_PATH = DATA_DIR / "openjob.db"
 	greeter_module.RUNTIME_DATA_DIR = DATA_DIR
 	resume_engine.RUNTIME_DB_PATH = DATA_DIR / "openjob.db"
@@ -188,6 +193,61 @@ def _has_manual_approval(db, job_id: str) -> bool:
 		(job_id,),
 	).fetchone()
 	return row is not None
+
+
+def _get_confirmable_jobs(db, threshold: int) -> list[dict]:
+	"""共享确认队列口径：供 /api/workbench 与全流程等待确认共用，避免两边不一致。"""
+	return [
+		job for job in get_jobs_pending_confirmation(db)
+		if (int(job.get("score") or 0) >= threshold or _has_manual_approval(db, str(job["id"])))
+		and platform_supports(str(job.get("source_platform") or "boss"), "deliver")
+	]
+
+
+def _parse_json_object(*, allow_empty: bool = True) -> dict:
+	"""Parse request JSON as a dict; raise ValueError on malformed or non-object payloads."""
+	try:
+		body = request.json
+	except Exception as exc:
+		raise ValueError("请求体必须是合法 JSON") from exc
+	if body is None:
+		if allow_empty:
+			return {}
+		raise ValueError("请求体不能为空")
+	if not isinstance(body, dict):
+		raise ValueError("请求体必须是 JSON 对象")
+	return body
+
+
+def _parse_positive_int_id(raw_id: object, label: str = "ID") -> int:
+	try:
+		value = int(str(raw_id).strip())
+	except (TypeError, ValueError) as exc:
+		raise ValueError(f"{label} 必须是正整数") from exc
+	if value <= 0:
+		raise ValueError(f"{label} 必须是正整数")
+	return value
+
+
+def _upload_filename(upload) -> str:
+	"""Preserve non-ASCII/Chinese filenames stripped by Bottle's FileUpload.filename."""
+	return str(getattr(upload, "raw_filename", None) or getattr(upload, "filename", None) or "").strip()
+
+
+def _read_upload_bytes(upload, *, max_bytes: int = MAX_UPLOAD_BYTES) -> bytes:
+	"""Read bounded upload bytes so oversized requests cannot exhaust RAM."""
+	data = upload.file.read(max_bytes + 1)
+	if len(data) > max_bytes:
+		raise ValueError(f"文件大小超过 {max_bytes // (1024 * 1024)}MB 限制")
+	return data
+
+
+def _is_path_within(path: Path, root: Path) -> bool:
+	try:
+		path.resolve().relative_to(root.resolve())
+		return True
+	except (OSError, ValueError):
+		return False
 
 
 def _get_web_db():
@@ -283,30 +343,38 @@ def _config_download_payload(config: dict) -> str:
 
 
 def _write_config(config: dict) -> None:
-	"""Atomically replace config.yaml so an interrupted write cannot corrupt it."""
-	CONFIG_PATH.parent.mkdir(parents=True, exist_ok=True)
-	temporary_path = None
-	try:
-		with tempfile.NamedTemporaryFile(
-			"w",
-			encoding="utf-8",
-			dir=CONFIG_PATH.parent,
-			prefix=f".{CONFIG_PATH.name}.",
-			suffix=".tmp",
-			delete=False,
-		) as temporary:
-			temporary_path = Path(temporary.name)
-			yaml.dump(config, temporary, allow_unicode=True, default_flow_style=False, sort_keys=False)
-			temporary.flush()
-			os.fsync(temporary.fileno())
-		os.replace(temporary_path, CONFIG_PATH)
+	"""Atomically replace config.yaml under config_lock with Windows replace retry."""
+	with config_lock:
+		CONFIG_PATH.parent.mkdir(parents=True, exist_ok=True)
 		temporary_path = None
-	finally:
-		if temporary_path is not None:
-			try:
-				temporary_path.unlink()
-			except FileNotFoundError:
-				pass
+		try:
+			with tempfile.NamedTemporaryFile(
+				"w",
+				encoding="utf-8",
+				dir=CONFIG_PATH.parent,
+				prefix=f".{CONFIG_PATH.name}.",
+				suffix=".tmp",
+				delete=False,
+			) as temporary:
+				temporary_path = Path(temporary.name)
+				yaml.dump(config, temporary, allow_unicode=True, default_flow_style=False, sort_keys=False)
+				temporary.flush()
+				os.fsync(temporary.fileno())
+			for attempt in range(5):
+				try:
+					os.replace(temporary_path, CONFIG_PATH)
+					temporary_path = None
+					break
+				except PermissionError:
+					if attempt == 4:
+						raise
+					time.sleep(0.05 * (attempt + 1))
+		finally:
+			if temporary_path is not None:
+				try:
+					temporary_path.unlink()
+				except FileNotFoundError:
+					pass
 
 
 def _sanitize_config_for_write(data):
@@ -322,14 +390,26 @@ def _sanitize_config_for_write(data):
 	ai_cfg.pop("has_auth_token", None)
 
 	existing_ai = load_config(CONFIG_PATH).get("ai", {})
-	service = ai_cfg.get("service") or existing_ai.get("service")
+	existing_service = existing_ai.get("service")
+	service = ai_cfg.get("service") or existing_service
 	if service not in AI_SERVICE_PRESETS:
 		provider = ai_cfg.get("provider") or existing_ai.get("provider") or "openai_compatible"
-		service = "custom" if provider == "openai_compatible" else "deepseek"
+		if provider == "anthropic":
+			service = "anthropic"
+		elif provider == "openai_compatible":
+			service = "custom"
+		else:
+			service = "deepseek"
 	ai_cfg["service"] = service
 	ai_cfg["provider"] = AI_SERVICE_PRESETS[service]["provider"]
 
-	clear_credentials = bool(ai_cfg.pop("clear_credentials", False))
+	existing_base_url = str(existing_ai.get("base_url") or "").strip().rstrip("/")
+	posted_base_url = str(ai_cfg.get("base_url") or "").strip().rstrip("/")
+	endpoint_changed = (
+		(bool(existing_service) and existing_service in AI_SERVICE_PRESETS and service != existing_service)
+		or (bool(existing_base_url) and bool(posted_base_url) and posted_base_url != existing_base_url)
+	)
+	clear_credentials = bool(ai_cfg.pop("clear_credentials", False)) or endpoint_changed
 
 	for field in ("api_key", "auth_token"):
 		if clear_credentials:
@@ -428,8 +508,24 @@ def _task_config(extra: dict | None = None) -> dict:
 	return config
 
 
+def _runner_active_task():
+	if hasattr(task_runner, "active_task"):
+		return task_runner.active_task()
+	active = (task_runner.status() or {}).get("active") or {}
+	return getattr(task_runner, "_tasks", {}).get(active.get("id"))
+
+
+def _runner_snapshot_of(task: WorkbenchTask) -> dict:
+	if hasattr(task_runner, "snapshot_of"):
+		return task_runner.snapshot_of(task)
+	return task.snapshot()
+
+
 def _log(task: WorkbenchTask, message: str) -> None:
-	task.logs.append(message)
+	if hasattr(task_runner, "append_log"):
+		task_runner.append_log(task, message)
+	else:
+		task.logs.append(message)
 	_append_task_log_file(str(task.id), message)
 
 
@@ -437,23 +533,24 @@ TASK_LOG_MAX_BYTES = 5 * 1024 * 1024  # C2：单文件 5MB，超过轮转为 .1
 
 
 def _append_task_log_file(task_id: str, message: str) -> None:
-	"""任务日志持久化到 data/logs/{task_id}.log（失败不阻塞任务）。"""
-	try:
-		log_path = DATA_DIR / "logs" / f"{task_id}.log"
-		log_path.parent.mkdir(parents=True, exist_ok=True)
-		if log_path.exists() and log_path.stat().st_size + len(message.encode("utf-8")) > TASK_LOG_MAX_BYTES:
-			rotated = log_path.with_suffix(".log.1")
-			if rotated.exists():
-				rotated.unlink()
-			log_path.replace(rotated)
-		with log_path.open("a", encoding="utf-8") as handle:
-			handle.write(f"{message}\n")
-	except OSError:
-		pass
+	"""任务日志持久化到 data/logs/{task_id}.log（加锁防止并发轮转冲突，失败不阻塞任务）。"""
+	with task_log_lock:
+		try:
+			log_path = DATA_DIR / "logs" / f"{task_id}.log"
+			log_path.parent.mkdir(parents=True, exist_ok=True)
+			if log_path.exists() and log_path.stat().st_size + len(message.encode("utf-8")) > TASK_LOG_MAX_BYTES:
+				rotated = log_path.with_suffix(".log.1")
+				if rotated.exists():
+					rotated.unlink()
+				log_path.replace(rotated)
+			with log_path.open("a", encoding="utf-8") as handle:
+				handle.write(f"{message}\n")
+		except OSError:
+			pass
 
 
 def _record_collect_progress(task: WorkbenchTask, state: dict) -> None:
-	task.metrics.update({
+	task_runner.update_metrics(task, {
 		"collect_seen": int(state.get("seen") or 0),
 		"collect_new": int(state.get("new") or 0),
 		"collect_duplicate": int(state.get("duplicate") or 0),
@@ -466,7 +563,7 @@ def _record_collect_progress(task: WorkbenchTask, state: dict) -> None:
 	if not isinstance(progress, dict):
 		return
 
-	task.progress = deepcopy(progress)
+	task_runner.set_progress(task, progress)
 	platform = str(progress.get("current_platform") or "")
 	platforms = progress.get("platforms") if isinstance(progress.get("platforms"), dict) else {}
 	platform_state = platforms.get(platform) if isinstance(platforms.get(platform), dict) else {}
@@ -497,7 +594,7 @@ def _record_score_progress(task: WorkbenchTask, state: dict) -> None:
 	scored = int(state.get("scored") or 0)
 	filtered = int(state.get("filtered") or 0)
 	failed = int(state.get("failed") or 0)
-	task.metrics.update({
+	task_runner.update_metrics(task, {
 		"ai_completed": completed,
 		"ai_total": total,
 		"ai_passed": scored,
@@ -505,7 +602,7 @@ def _record_score_progress(task: WorkbenchTask, state: dict) -> None:
 		"ai_failed": failed,
 	})
 	if task.progress:
-		task.progress = {**task.progress, "outcome": "scoring"}
+		task_runner.set_progress(task, {**task.progress, "outcome": "scoring"})
 
 	if total <= 0:
 		return
@@ -551,12 +648,12 @@ def _execute_collect(task: WorkbenchTask, config: dict) -> None:
 		db_path=DATA_DIR / "openjob.db",
 		task_id=task.id,
 	).run(config.get("_collection_options"))
-	task.progress = {
+	task_runner.set_progress(task, {
 		"run_id": result.get("run_id", ""),
 		"outcome": result.get("status", "completed"),
 		"platforms": result.get("platforms", {}),
 		"collected_job_ids": result.get("collected_job_ids", []),
-	}
+	})
 	boss_state = result.get("platforms", {}).get("boss", {})
 	if isinstance(boss_state, dict):
 		_stop_or_log_boss_collection_reason(task, str(boss_state.get("reason_code") or ""))
@@ -620,7 +717,7 @@ def _execute_score(task: WorkbenchTask, config: dict) -> None:
 			pause_reason=str(state.get("pause_reason") or "") if status == "paused" else None,
 		)
 		if status == "paused":
-			task.stop_reason = str(state.get("pause_reason") or "评分任务已暂停")
+			task_runner.set_stop_reason(task, str(state.get("pause_reason") or "评分任务已暂停"))
 			task.stop_requested.set()
 
 	score_config = dict(config)
@@ -642,18 +739,26 @@ def _execute_score(task: WorkbenchTask, config: dict) -> None:
 		raise
 
 
+def _shared_delivery_queue_lock(task: WorkbenchTask) -> Lock:
+	"""Share one lock across monitor and active delivery queues so pending_deliveries is never raced."""
+	lock = task.context.get("delivery_queue_lock") or task.context.get("monitor_queue_lock")
+	if lock is None:
+		lock = Lock()
+	task.context["delivery_queue_lock"] = lock
+	task.context["monitor_queue_lock"] = lock
+	return lock
+
+
 def _queue_monitor_delivery(
 	task: WorkbenchTask,
 	job_ids: list[str],
 	*,
 	direct_send: bool = False,
 	boss_default: bool = False,
+	generate_only: bool = False,
 ) -> dict:
 	"""Queue confirmed jobs on a task that is already in its monitor loop."""
-	queue_lock = task.context.get("monitor_queue_lock")
-	if queue_lock is None:
-		queue_lock = Lock()
-		task.context["monitor_queue_lock"] = queue_lock
+	queue_lock = _shared_delivery_queue_lock(task)
 	with queue_lock:
 		pending = task.context.setdefault("pending_deliveries", [])
 		queued_ids = {
@@ -663,19 +768,21 @@ def _queue_monitor_delivery(
 		}
 		new_ids = [job_id for job_id in job_ids if job_id not in queued_ids]
 		if new_ids:
+			batch: dict = {"job_ids": new_ids, "direct_send": direct_send}
 			if boss_default:
-				pending.append({"job_ids": new_ids, "direct_send": direct_send, "boss_default": True})
-			else:
-				pending.append({"job_ids": new_ids, "direct_send": direct_send})
+				batch["boss_default"] = True
+			if generate_only:
+				batch["generate_only"] = True
+			pending.append(batch)
 			_log(task, f"监测期间新增 {len(new_ids)} 个确认投递岗位，已加入发送队列")
 	wakeup_event = task.context.get("monitor_wakeup_event")
 	if isinstance(wakeup_event, Event):
 		wakeup_event.set()
-	return task.snapshot()
+	return _runner_snapshot_of(task)
 
 
 def _take_monitor_deliveries(task: WorkbenchTask) -> list[dict]:
-	queue_lock = task.context.get("monitor_queue_lock")
+	queue_lock = task.context.get("delivery_queue_lock") or task.context.get("monitor_queue_lock")
 	if queue_lock is None:
 		return []
 	with queue_lock:
@@ -696,7 +803,7 @@ def _execute_monitor(task: WorkbenchTask, config: dict, *, initial_cooldown: boo
 	monitor_config["_workbench_stop_event"] = task.stop_requested
 	interval_min = get_effective_monitor_interval_minutes(config)
 	interval_sec = max(interval_min * 60, 1)
-	queue_lock = task.context.setdefault("monitor_queue_lock", Lock())
+	_shared_delivery_queue_lock(task)
 	wakeup_event = task.context.setdefault("monitor_wakeup_event", Event())
 	task.context["monitoring"] = True
 	try:
@@ -708,6 +815,11 @@ def _execute_monitor(task: WorkbenchTask, config: dict, *, initial_cooldown: boo
 				deliver_config["_workbench_job_ids"] = batch.get("job_ids", [])
 				if batch.get("direct_send"):
 					deliver_config["_workbench_skip_greeting"] = True
+				if batch.get("boss_default"):
+					deliver_config["_workbench_skip_greeting"] = True
+					deliver_config["_workbench_boss_default"] = True
+				if batch.get("generate_only"):
+					deliver_config["_workbench_generate_only"] = True
 				_log(task, f"处理监测期间新增的 {len(deliver_config['_workbench_job_ids'])} 个投递岗位")
 				_execute_deliver(task, deliver_config)
 				if task.stop_requested.is_set():
@@ -727,7 +839,7 @@ def _execute_monitor(task: WorkbenchTask, config: dict, *, initial_cooldown: boo
 					"persistent_risk_lock": "平台安全锁冷却",
 				}
 				reason = f"监测已安全停止：检测到{reason_labels.get(stop_reason, '风险信号')}"
-				task.stop_reason = reason
+				task_runner.set_stop_reason(task, reason)
 				task.stop_requested.set()
 				_log(task, reason)
 				return
@@ -777,10 +889,7 @@ def _execute_full(task: WorkbenchTask, config: dict) -> None:
 	db = _get_web_db()
 	try:
 		threshold = int(config.get("scoring", {}).get("threshold", 71) or 71)
-		pending_confirmation = [
-			job for job in get_jobs_pending_confirmation(db)
-			if int(job.get("score") or 0) >= threshold
-		]
+		pending_confirmation = _get_confirmable_jobs(db, threshold)
 	finally:
 		db.close()
 	if not pending_confirmation:
@@ -815,6 +924,11 @@ def _execute_full(task: WorkbenchTask, config: dict) -> None:
 	# jobs. Reload immediately before delivery instead of using the task-start snapshot.
 	deliver_config = load_config(CONFIG_PATH)
 	deliver_config["_workbench_job_ids"] = job_ids
+	if task.context.pop("confirmed_boss_default", False):
+		deliver_config["_workbench_skip_greeting"] = True
+		deliver_config["_workbench_boss_default"] = True
+	if task.context.pop("confirmed_generate_only", False):
+		deliver_config["_workbench_generate_only"] = True
 	_execute_deliver(task, deliver_config)
 	if task.stop_requested.is_set():
 		return
@@ -827,9 +941,10 @@ def _queue_active_delivery(
 	*,
 	direct_send: bool,
 	boss_default: bool = False,
+	generate_only: bool = False,
 ) -> tuple[dict, list[str]]:
 	"""Append jobs to the currently running single delivery worker."""
-	queue_lock = task.context.setdefault("delivery_queue_lock", Lock())
+	queue_lock = _shared_delivery_queue_lock(task)
 	with queue_lock:
 		if not task.context.get("delivering"):
 			raise TaskAlreadyRunningError("当前发送任务即将结束，请稍后重试")
@@ -840,19 +955,21 @@ def _queue_active_delivery(
 			batch = {"job_ids": new_ids, "direct_send": direct_send}
 			if boss_default:
 				batch["boss_default"] = True  # 仅 boss_default 时带键，保持既有队列字典形状
+			if generate_only:
+				batch["generate_only"] = True
 			task.context.setdefault("pending_deliveries", []).append(batch)
 			scheduled_ids.update(new_ids)
 			_log(task, f"新增 {len(new_ids)} 个岗位，已加入当前发送队列")
 		elif already_queued_count:
 			_log(task, f"所选 {already_queued_count} 个岗位已在当前发送队列中")
-	payload = task.snapshot()
+	payload = _runner_snapshot_of(task)
 	payload["queued_count"] = len(new_ids)
 	payload["already_queued_count"] = already_queued_count
 	return payload, new_ids
 
 
 def _take_active_delivery(task: WorkbenchTask) -> dict | None:
-	queue_lock = task.context.get("delivery_queue_lock")
+	queue_lock = task.context.get("delivery_queue_lock") or task.context.get("monitor_queue_lock")
 	if queue_lock is None:
 		return None
 	with queue_lock:
@@ -867,7 +984,7 @@ def _execute_deliver(task: WorkbenchTask, config: dict) -> None:
 	"""Run one delivery worker and drain batches queued while it is active."""
 	if _stop_for_active_platform_lock(task):
 		return
-	queue_lock = task.context.setdefault("delivery_queue_lock", Lock())
+	queue_lock = _shared_delivery_queue_lock(task)
 	with queue_lock:
 		task.context["delivering"] = True
 		task.context.setdefault("pending_deliveries", [])
@@ -895,12 +1012,17 @@ def _execute_deliver(task: WorkbenchTask, config: dict) -> None:
 				current_config["_workbench_boss_default"] = True
 			else:
 				current_config.pop("_workbench_boss_default", None)
+			if batch.get("generate_only"):
+				current_config["_workbench_generate_only"] = True
+			else:
+				current_config.pop("_workbench_generate_only", None)
 			_log(task, f"继续处理队列中的 {len(current_config['_workbench_job_ids'])} 个岗位")
 	finally:
 		with queue_lock:
 			task.context["delivering"] = False
 			task.context.pop("delivery_scheduled_ids", None)
-			task.context.pop("pending_deliveries", None)
+			if not task.context.get("monitoring"):
+				task.context.pop("pending_deliveries", None)
 
 
 def _stop_for_active_platform_lock(task: WorkbenchTask) -> bool:
@@ -1091,7 +1213,11 @@ def api_market_stats():
 		scope = "all"
 	where = {
 		"all": "deleted_at IS NULL",
-		"pass": "deleted_at IS NULL AND status IN ('ready', 'approved', 'sent', 'replied', 'needs_resume', 'resume_sent', 'follow_up_sent')",
+		"pass": (
+			"deleted_at IS NULL AND status IN ("
+			"'ready', 'approved', 'sent', 'replied', 'needs_resume', 'resume_sent', "
+			"'follow_up_sent', 'interview', 'offer', 'hr_rejected', 'closed')"
+		),
 		"filtered": "deleted_at IS NULL AND status = 'filtered'",
 	}[scope]
 	db = _get_web_db()
@@ -1118,7 +1244,7 @@ def api_usage_summary():
 		days = 7
 	from openjob.ai.usage import summarize_usage
 
-	return _json_response(summarize_usage(days))
+	return _json_response(summarize_usage(days, usage_file=DATA_DIR / "usage.jsonl"))
 
 
 @app.route("/api/health")
@@ -1199,7 +1325,10 @@ def api_trends():
 
 @app.route("/api/activity")
 def api_activity():
-	days = int(request.params.get("days", 7))
+	try:
+		days = _integer_param("days", 7, minimum=1, maximum=365)
+	except ValueError as exc:
+		return _json_response({"error": str(exc)}, 400)
 	db = _get_web_db()
 	try:
 		data = get_daily_activity(db, days)
@@ -1270,18 +1399,20 @@ def api_jobs():
 			if str(job.get("hr_name") or "").strip() and str(job.get("id") or "") not in hr_stats_by_job
 		})
 		if hr_pairs:
-			pair_sql = " OR ".join(["(company = ? AND hr_name = ?)"] * len(hr_pairs))
-			pair_params = [value for pair in hr_pairs for value in pair]
-			agg_rows = db.execute(
-				f"SELECT company, hr_name, COUNT(*) AS messages, MAX(updated_at) AS last_at "
-				f"FROM conversations WHERE {pair_sql} GROUP BY company, hr_name",
-				pair_params,
-			).fetchall()
-			hr_stats = {
-				(str(r["company"]).strip(), str(r["hr_name"]).strip()):
-					(int(r["messages"] or 0), r["last_at"])
-				for r in agg_rows
-			}
+			hr_stats: dict[tuple[str, str], tuple[int, str | None]] = {}
+			for start in range(0, len(hr_pairs), 200):
+				chunk = hr_pairs[start:start + 200]
+				pair_sql = " OR ".join(["(company = ? AND hr_name = ?)"] * len(chunk))
+				pair_params = [value for pair in chunk for value in pair]
+				agg_rows = db.execute(
+					f"SELECT company, hr_name, COUNT(*) AS messages, MAX(updated_at) AS last_at "
+					f"FROM conversations WHERE {pair_sql} GROUP BY company, hr_name",
+					pair_params,
+				).fetchall()
+				for r in agg_rows:
+					hr_stats[(str(r["company"]).strip(), str(r["hr_name"]).strip())] = (
+						int(r["messages"] or 0), r["last_at"]
+					)
 			for job in jobs:
 				job_id = str(job.get("id") or "")
 				if job_id in hr_stats_by_job and int(job.get("hr_messages") or 0) > 0:
@@ -1426,10 +1557,24 @@ def api_job_search():
 					continue
 				filtered_rows.append(row)
 			rows = filtered_rows
+		if sort_by == "salary":
+			# 按统一换算后的月薪（K）排序，避免“8000元/月”或“150元/天”排在“50-80K”前面
+			reverse = sort_order == "desc"
+			def _salary_sort_key(item: dict):
+				parsed = parse_monthly_salary_k(item.get("salary", ""))
+				if parsed is None:
+					return (0, -1.0 if reverse else float("inf"), -1.0 if reverse else float("inf"))
+				return (1, float(parsed[0]), float(parsed[1]))
+			with_salary = [r for r in rows if parse_monthly_salary_k(r.get("salary", "")) is not None]
+			without_salary = [r for r in rows if parse_monthly_salary_k(r.get("salary", "")) is None]
+			with_salary.sort(key=lambda r: parse_monthly_salary_k(r.get("salary", "")) or (0.0, 0.0), reverse=reverse)
+			rows = with_salary + without_salary
 		total = len(rows)
+		filtered_total = sum(1 for r in rows if r.get("status") == "filtered")
 		return _json_response({
 			"items": rows[offset:offset + limit],
 			"total": total,
+			"filtered_total": filtered_total,
 			"all_total": all_total,
 			"limit": limit,
 			"offset": offset,
@@ -1440,7 +1585,10 @@ def api_job_search():
 
 @app.route("/api/top-companies")
 def api_top_companies():
-	limit = int(request.params.get("limit", 5))
+	try:
+		limit = _integer_param("limit", 5, minimum=1, maximum=100)
+	except ValueError as exc:
+		return _json_response({"error": str(exc)}, 400)
 	db = _get_web_db()
 	try:
 		data = get_top_companies(db, limit)
@@ -1451,7 +1599,10 @@ def api_top_companies():
 
 @app.route("/api/history")
 def api_history():
-	limit = int(request.params.get("limit", 15))
+	try:
+		limit = _integer_param("limit", 15, minimum=1, maximum=500)
+	except ValueError as exc:
+		return _json_response({"error": str(exc)}, 400)
 	include_unresolved = request.params.get("include_unresolved", "").lower() in ("1", "true", "yes")
 	db = _get_web_db()
 	try:
@@ -1496,11 +1647,7 @@ def api_workbench():
 		return _json_response({
 			"funnel": get_funnel_stats(db),
 			"funnel_today": get_funnel_stats(db, today=True),
-			"pending_confirmation": [
-				job for job in get_jobs_pending_confirmation(db)
-				if (int(job.get("score") or 0) >= threshold or _has_manual_approval(db, str(job["id"])))
-				and platform_supports(str(job.get("source_platform") or "boss"), "deliver")
-			],
+			"pending_confirmation": _get_confirmable_jobs(db, threshold),
 			"pending_greetings": [
 				job for job in get_jobs_ready_to_send(db)
 				if platform_supports(str(job.get("source_platform") or "boss"), "deliver")
@@ -1763,8 +1910,10 @@ def api_delivery_log():
 
 @app.route("/api/workbench/preflight", method=["GET", "POST"])
 def api_workbench_preflight():
-	body = request.json if request.method == "POST" else {}
-	body = body if isinstance(body, dict) else {}
+	try:
+		body = _parse_json_object() if request.method == "POST" else {}
+	except ValueError as exc:
+		return _json_response({"ok": False, "messages": [str(exc)], "error": str(exc)}, 400)
 	mode = str(body.get("mode") or request.params.get("mode", ""))
 	options = body.get("options") if isinstance(body.get("options"), dict) else None
 	try:
@@ -1797,11 +1946,12 @@ def api_browser_diagnostics():
 @app.route("/api/browser/launch", method="POST")
 def api_browser_launch():
 	try:
-		body = request.json or {}
-		if not isinstance(body, dict):
-			raise ValueError("请求体必须是对象")
+		body = _parse_json_object()
 		engine = str(body.get("engine") or "auto")
-		result = launch_browser(engine, DATA_DIR)
+		config = load_config(CONFIG_PATH)
+		ports = (config.get("browser") or {}).get("chrome_ports") or [9222]
+		port = int(ports[0]) if isinstance(ports, list) and ports else 9222
+		result = launch_browser(engine, DATA_DIR, port=port)
 		return _json_response(result)
 	except ValueError as e:
 		return _json_response({"ok": False, "error": str(e)}, 400)
@@ -1844,39 +1994,37 @@ def api_scoring_start():
 	run_id = str(uuid4())
 	db_path = DATA_DIR / "openjob.db"
 	try:
-		body = request.json or {}
-		if not isinstance(body, dict):
-			raise ValueError("请求体必须是对象")
+		body = _parse_json_object()
 		options = _scoring_options_from_body(body)
 		config = load_config(CONFIG_PATH)
 		messages = _preflight_messages("rescore", config)
 		if messages:
 			return _json_response({"error": "请先处理评分启动检查", "messages": messages}, 400)
-		active_runs = [run for run in list_scoring_runs(db_path, limit=100) if run.get("status") in {"running", "paused"}]
-		if active_runs:
-			return _json_response({"error": "已有独立评分任务正在运行或等待恢复，请先继续或结束该任务"}, 409)
-		db = _get_web_db()
-		try:
-			selected = select_scoring_jobs(db, **options)
-		finally:
-			db.close()
-		job_ids = [str(job["id"]) for job in selected]
-		if not job_ids:
-			return _json_response({"error": "没有符合条件的待评分岗位"}, 400)
-		stored_options = {
-			"scope": options["scope"],
-			"limit": options["limit"],
-			"force_rescore": options["force_rescore"],
-		}
-		create_scoring_run(db_path, run_id=run_id, options=stored_options, job_ids=job_ids)
-		runtime_options = {"job_ids": job_ids, "force_rescore": options["force_rescore"]}
 		with job_mutation_lock:
+			active_runs = [run for run in list_scoring_runs(db_path, limit=100) if run.get("status") in {"running", "paused"}]
+			if active_runs:
+				return _json_response({"error": "已有独立评分任务正在运行或等待恢复，请先继续或结束该任务"}, 409)
+			db = _get_web_db()
+			try:
+				selected = select_scoring_jobs(db, **options)
+			finally:
+				db.close()
+			job_ids = [str(job["id"]) for job in selected]
+			if not job_ids:
+				return _json_response({"error": "没有符合条件的待评分岗位"}, 400)
+			stored_options = {
+				"scope": options["scope"],
+				"limit": options["limit"],
+				"force_rescore": options["force_rescore"],
+			}
+			create_scoring_run(db_path, run_id=run_id, options=stored_options, job_ids=job_ids)
+			runtime_options = {"job_ids": job_ids, "force_rescore": options["force_rescore"]}
 			update_scoring_run(db_path, run_id, status="running")
 			task = task_runner.start("score", _task_config({
 				"_score_run_id": run_id,
 				"_score_options": runtime_options,
 			}))
-		update_scoring_run(db_path, run_id, task_id=str(task["id"]))
+			update_scoring_run(db_path, run_id, task_id=str(task["id"]))
 		return _json_response({"run": get_scoring_run(db_path, run_id), "task": task})
 	except TaskAlreadyRunningError as exc:
 		update_scoring_run(db_path, run_id, status="stopped", error=str(exc))
@@ -1944,12 +2092,17 @@ def api_scoring_resume(run_id):
 		return _json_response(completed)
 	try:
 		with job_mutation_lock:
-			update_scoring_run(db_path, run_id, status="running", remaining_job_ids=remaining)
+			latest = get_scoring_run(db_path, run_id)
+			if not latest or latest.get("status") != "paused":
+				return _json_response({"error": "只有已暂停的评分任务可以恢复"}, 409)
+			update_scoring_run(
+				db_path, run_id, status="running", remaining_job_ids=remaining, allow_resume=True
+			)
 			task = task_runner.start("score", _task_config({
 				"_score_run_id": run_id,
 				"_score_options": {"job_ids": remaining, "force_rescore": force_rescore},
 			}))
-		update_scoring_run(db_path, run_id, task_id=str(task["id"]))
+			update_scoring_run(db_path, run_id, task_id=str(task["id"]))
 		return _json_response({"run": get_scoring_run(db_path, run_id), "task": task})
 	except TaskAlreadyRunningError as exc:
 		update_scoring_run(db_path, run_id, status="paused", pause_reason=str(exc))
@@ -2010,14 +2163,16 @@ def api_workbench_task_start():
 			# restore each platform's independent fields and queue order.
 			# 键位与 normalize_collection_options 的读取权威位一致，并镜像到顶层
 			# search（CLI 只读顶层）——消除两源漂移（2026-09-26 审计 R2）。
-			persist_collection_preferences(base_config, collection_options)
-			_write_config(base_config)
+			with config_lock:
+				latest_config = load_config(CONFIG_PATH)
+				persist_collection_preferences(latest_config, collection_options)
+				_write_config(latest_config)
 		if mode == "collect":
 			# 采集是每日节奏的锚点，顺手做一次数据库快照（失败不阻塞采集）
 			try:
 				from openjob.db import backup_database
 
-				backup_database()
+				backup_database(source=DATA_DIR / "openjob.db")
 			except Exception:
 				pass
 
@@ -2060,158 +2215,179 @@ def api_workbench_task_stop(task_id):
 @app.route("/api/workbench/deliver", method="POST")
 def api_workbench_deliver():
 	try:
-		body = request.json or {}
-		job_ids = [str(job_id) for job_id in body.get("job_ids", []) if str(job_id)]
+		from openjob.db import MAX_JOB_IDS
+
+		body = _parse_json_object()
+		raw_job_ids = body.get("job_ids", [])
+		if not isinstance(raw_job_ids, list):
+			return _json_response({"error": "job_ids 必须是列表"}, 400)
+		job_ids = list(dict.fromkeys(str(job_id).strip() for job_id in raw_job_ids if str(job_id).strip()))
 		if not job_ids:
 			return _json_response({"error": "请选择要投递的岗位"}, 400)
+		if len(job_ids) > MAX_JOB_IDS:
+			return _json_response({"error": f"单次最多选择 {MAX_JOB_IDS} 个岗位"}, 400)
 		direct_send = bool(body.get("direct_send"))
 		boss_default = bool(body.get("boss_default"))
 		generate_only = bool(body.get("generate_only"))
-		validation_db = _get_web_db()
-		try:
-			placeholders = ",".join("?" for _ in job_ids)
-			active_ids = {
-				str(row["id"])
-				for row in validation_db.execute(
-					f"SELECT id FROM jobs WHERE deleted_at IS NULL AND id IN ({placeholders})",
+		with job_mutation_lock:
+			validation_db = _get_web_db()
+			try:
+				placeholders = ",".join("?" for _ in job_ids)
+				active_ids = {
+					str(row["id"])
+					for row in validation_db.execute(
+						f"SELECT id FROM jobs WHERE deleted_at IS NULL AND id IN ({placeholders})",
+						job_ids,
+					).fetchall()
+				}
+				platform_rows = validation_db.execute(
+					f"SELECT id, status, greeting, greeting_fact_status, greeting_source_json, "
+					   f"COALESCE(source_platform, 'boss') AS source_platform "
+					   f"FROM jobs WHERE deleted_at IS NULL AND id IN ({placeholders})",
 					job_ids,
 				).fetchall()
-			}
-			platform_rows = validation_db.execute(
-				f"SELECT id, status, greeting, greeting_fact_status, greeting_source_json, "
-				   f"COALESCE(source_platform, 'boss') AS source_platform "
-				   f"FROM jobs WHERE deleted_at IS NULL AND id IN ({placeholders})",
-				job_ids,
-			).fetchall()
-		finally:
-			validation_db.close()
-		invalid_ids = [job_id for job_id in job_ids if job_id not in active_ids]
-		if invalid_ids:
-			return _json_response({"error": "所选岗位不存在或已进入回收站", "invalid_ids": invalid_ids}, 409)
-		unsupported = [
-			str(row["id"])
-			for row in platform_rows
-			if not platform_supports(str(row["source_platform"] or "boss"), "deliver")
-		]
-		if unsupported:
-			return _json_response({
-				"error": "所选岗位的平台暂不支持投递动作",
-				"unsupported_platform": "unknown",
-				"invalid_ids": unsupported,
-			}, 403)
-		# boss_default：直接确认 Boss 账号自带默认招呼语（无 OpenJob 文本，事实门不适用）
-		allowed_statuses = {"ready", "approved", "error"} if (direct_send or boss_default) else {"ready", "approved"}
-		invalid_status_ids = [
-			str(row["id"])
-			for row in platform_rows
-			if str(row["status"] or "") not in allowed_statuses
-			or (direct_send and not boss_default and not str(row["greeting"] or "").strip())
-		]
-		if invalid_status_ids:
-			return _json_response({
-				"error": "所选岗位状态不允许投递，不能重复发送已投递岗位",
-				"invalid_ids": invalid_status_ids,
-			}, 409)
-
-		# Defense in depth: direct send is allowed only for a greeting generated from
-		# verified resume sources. This blocks historical/platform-default text and
-		# prevents callers from bypassing the DB ready-to-send query.
-		if direct_send and not boss_default:
-			fact_unverified_ids = [
+			finally:
+				validation_db.close()
+			invalid_ids = [job_id for job_id in job_ids if job_id not in active_ids]
+			if invalid_ids:
+				return _json_response({"error": "所选岗位不存在或已进入回收站", "invalid_ids": invalid_ids}, 409)
+			unsupported = [
 				str(row["id"])
 				for row in platform_rows
-				if str(row["greeting_fact_status"] or "").strip().lower() != "verified"
-				or not str(row["greeting_source_json"] or "").strip()
+				if not platform_supports(str(row["source_platform"] or "boss"), "deliver")
 			]
-			if fact_unverified_ids:
+			if unsupported:
 				return _json_response({
-					"error": "招呼语尚未通过事实一致性校验，不能批量发送，请重新生成或人工核验。",
-					"invalid_ids": fact_unverified_ids,
-					"reason_code": "greeting_fact_unverified",
+					"error": "所选岗位的平台暂不支持投递动作",
+					"unsupported_platform": "unknown",
+					"invalid_ids": unsupported,
+				}, 403)
+			# boss_default：直接确认 Boss 账号自带默认招呼语（无 OpenJob 文本，事实门不适用）
+			allowed_statuses = {"ready", "approved", "error"} if (direct_send or boss_default) else {"ready", "approved"}
+			invalid_status_ids = [
+				str(row["id"])
+				for row in platform_rows
+				if str(row["status"] or "") not in allowed_statuses
+				or (direct_send and not boss_default and not str(row["greeting"] or "").strip())
+			]
+			if invalid_status_ids:
+				return _json_response({
+					"error": "所选岗位状态不允许投递，不能重复发送已投递岗位",
+					"invalid_ids": invalid_status_ids,
 				}, 409)
 
-		status = task_runner.status()
-		active_task = status.get("active") or {}
-		active_runtime_task = task_runner._tasks.get(active_task.get("id"))
-		monitoring_task = None
-		if (
-			active_runtime_task
-			and active_runtime_task.status == "running"
-			and active_runtime_task.context.get("monitoring")
-		):
-			monitoring_task = active_runtime_task
-		delivery_task = None
-		if (
-			active_runtime_task
-			and active_runtime_task.status == "running"
-			and active_runtime_task.context.get("delivering")
-		):
-			delivery_task = active_runtime_task
-		waiting_task = None
-		if (
-			not direct_send
-			and active_runtime_task
-			and active_runtime_task.mode == "full"
-			and active_runtime_task.status == "running"
-			and not monitoring_task
-			and not delivery_task
-			and not active_runtime_task.context.get("confirmation_complete")
-		):
-			waiting_task = active_runtime_task
-		if active_task and not waiting_task and not monitoring_task and not delivery_task:
-			raise TaskAlreadyRunningError(
-				f"当前已有后台任务「{active_task.get('label', '未知任务')}」正在运行或停止中，请等待其完全结束"
-			)
+			# Defense in depth: direct send is allowed only for a greeting generated from
+			# verified resume sources. This blocks historical/platform-default text and
+			# prevents callers from bypassing the DB ready-to-send query.
+			if direct_send and not boss_default:
+				fact_unverified_ids = [
+					str(row["id"])
+					for row in platform_rows
+					if str(row["greeting_fact_status"] or "").strip().lower() != "verified"
+					or not str(row["greeting_source_json"] or "").strip()
+				]
+				if fact_unverified_ids:
+					return _json_response({
+						"error": "招呼语尚未通过事实一致性校验，不能批量发送，请重新生成或人工核验。",
+						"invalid_ids": fact_unverified_ids,
+						"reason_code": "greeting_fact_unverified",
+					}, 409)
 
-		queued_payload = None
-		status_job_ids = job_ids
-		if delivery_task:
-			queued_payload, status_job_ids = _queue_active_delivery(
-				delivery_task,
-				job_ids,
-				direct_send=direct_send,
-				boss_default=boss_default,
-			)
+			# 校验全部岗位状态迁移合法，避免混合批次中途 409 造成部分提交
+			from openjob.contracts import validate_job_status_transition
 
-		db = _get_web_db()
-		try:
-			for job_id in status_job_ids:
-				transition_job_status(db, job_id, "approved")
-				if not direct_send:
-					add_history(db, job_id, "approved", "Web Dashboard 确认投递")
-		finally:
-			db.close()
+			for row in platform_rows:
+				validate_job_status_transition(str(row["status"] or ""), "approved")
 
-		if queued_payload is not None:
-			return _json_response(queued_payload)
+			active_runtime_task = _runner_active_task()
+			active_task = _runner_snapshot_of(active_runtime_task) if active_runtime_task else ((task_runner.status() or {}).get("active") or {})
+			monitoring_task = None
+			if (
+				active_runtime_task
+				and active_runtime_task.status == "running"
+				and active_runtime_task.context.get("monitoring")
+			):
+				monitoring_task = active_runtime_task
+			delivery_task = None
+			if (
+				active_runtime_task
+				and active_runtime_task.status == "running"
+				and active_runtime_task.context.get("delivering")
+			):
+				delivery_task = active_runtime_task
+			waiting_task = None
+			if (
+				not direct_send
+				and active_runtime_task
+				and active_runtime_task.mode == "full"
+				and active_runtime_task.status == "running"
+				and not monitoring_task
+				and not delivery_task
+				and not active_runtime_task.context.get("confirmation_complete")
+			):
+				waiting_task = active_runtime_task
+			if active_task and not waiting_task and not monitoring_task and not delivery_task:
+				raise TaskAlreadyRunningError(
+					f"当前已有后台任务「{active_task.get('label', '未知任务')}」正在运行或停止中，请等待其完全结束"
+				)
 
-		if waiting_task:
-			waiting_task.context["confirmed_job_ids"] = job_ids
-			waiting_task.context["delivery_requested"] = True
-			confirmation_event = waiting_task.context.get("confirmation_event")
-			if isinstance(confirmation_event, Event):
-				confirmation_event.set()
-			return _json_response(waiting_task.snapshot())
-
-		if monitoring_task:
-			return _json_response(
-				_queue_monitor_delivery(
-					monitoring_task,
+			queued_payload = None
+			status_job_ids = job_ids
+			if delivery_task:
+				queued_payload, status_job_ids = _queue_active_delivery(
+					delivery_task,
 					job_ids,
 					direct_send=direct_send,
 					boss_default=boss_default,
+					generate_only=generate_only,
 				)
-			)
 
-		deliver_options = {"_workbench_job_ids": job_ids}
-		if direct_send or boss_default:
-			deliver_options["_workbench_skip_greeting"] = True
-		if boss_default:
-			deliver_options["_workbench_boss_default"] = True
-		if generate_only:
-			deliver_options["_workbench_generate_only"] = True
-		task = task_runner.start("deliver", _task_config(deliver_options))
-		return _json_response(task)
+			db = _get_web_db()
+			try:
+				for job_id in status_job_ids:
+					transition_job_status(db, job_id, "approved")
+					if not direct_send:
+						add_history(db, job_id, "approved", "Web Dashboard 确认投递")
+			finally:
+				db.close()
+
+			if queued_payload is not None:
+				return _json_response(queued_payload)
+
+			if waiting_task:
+				waiting_task.context["confirmed_job_ids"] = job_ids
+				if boss_default:
+					waiting_task.context["confirmed_boss_default"] = True
+				if generate_only:
+					waiting_task.context["confirmed_generate_only"] = True
+				waiting_task.context["delivery_requested"] = True
+				confirmation_event = waiting_task.context.get("confirmation_event")
+				if isinstance(confirmation_event, Event):
+					confirmation_event.set()
+				return _json_response(_runner_snapshot_of(waiting_task))
+
+			if monitoring_task:
+				return _json_response(
+					_queue_monitor_delivery(
+						monitoring_task,
+						job_ids,
+						direct_send=direct_send,
+						boss_default=boss_default,
+						generate_only=generate_only,
+					)
+				)
+
+			deliver_options = {"_workbench_job_ids": job_ids}
+			if direct_send or boss_default:
+				deliver_options["_workbench_skip_greeting"] = True
+			if boss_default:
+				deliver_options["_workbench_boss_default"] = True
+			if generate_only:
+				deliver_options["_workbench_generate_only"] = True
+			task = task_runner.start("deliver", _task_config(deliver_options))
+			return _json_response(task)
+	except ValueError as e:
+		return _json_response({"error": str(e)}, 400)
 	except TaskAlreadyRunningError as e:
 		return _json_response({"error": str(e)}, 409)
 	except IllegalJobStatusTransition as e:
@@ -2223,30 +2399,42 @@ def api_workbench_deliver():
 @app.route("/api/workbench/reject", method="POST")
 def api_workbench_reject():
 	try:
-		body = request.json or {}
-		job_ids = [str(job_id) for job_id in body.get("job_ids", []) if str(job_id)]
+		from openjob.db import MAX_JOB_IDS
+
+		body = _parse_json_object()
+		raw_job_ids = body.get("job_ids", [])
+		if not isinstance(raw_job_ids, list):
+			return _json_response({"error": "job_ids 必须是列表"}, 400)
+		job_ids = list(dict.fromkeys(str(job_id).strip() for job_id in raw_job_ids if str(job_id).strip()))
 		if not job_ids:
 			return _json_response({"error": "请选择要放弃的岗位"}, 400)
+		if len(job_ids) > MAX_JOB_IDS:
+			return _json_response({"error": f"单次最多选择 {MAX_JOB_IDS} 个岗位"}, 400)
 
+		raw_block = body.get("block_companies") or []
+		if not isinstance(raw_block, list):
+			return _json_response({"error": "block_companies 必须是列表"}, 400)
 		block_companies = sorted({
 			str(name).strip()
-			for name in (body.get("block_companies") or [])
+			for name in raw_block
 			if str(name).strip()
 		})
 
 		db = _get_web_db()
 		try:
 			placeholders = ",".join("?" for _ in job_ids)
-			active_ids = {
-				str(row["id"])
-				for row in db.execute(
-					f"SELECT id FROM jobs WHERE deleted_at IS NULL AND id IN ({placeholders})",
-					job_ids,
-				).fetchall()
-			}
+			rows = db.execute(
+				f"SELECT id, status FROM jobs WHERE deleted_at IS NULL AND id IN ({placeholders})",
+				job_ids,
+			).fetchall()
+			active_ids = {str(row["id"]) for row in rows}
 			invalid_ids = [job_id for job_id in job_ids if job_id not in active_ids]
 			if invalid_ids:
 				return _json_response({"error": "所选岗位不存在或已进入回收站", "invalid_ids": invalid_ids}, 409)
+			from openjob.contracts import validate_job_status_transition
+
+			for row in rows:
+				validate_job_status_transition(str(row["status"] or ""), "rejected")
 			for job_id in job_ids:
 				transition_job_status(db, job_id, "rejected")
 				add_history(db, job_id, "rejected", "Web Dashboard 放弃投递")
@@ -2255,12 +2443,13 @@ def api_workbench_reject():
 
 		blocked_new = 0
 		if block_companies:
-			config = load_config(CONFIG_PATH)
-			profile = config.setdefault("profile", {})
-			existing = {str(name) for name in profile.get("blocked_companies") or []}
-			profile["blocked_companies"] = sorted(existing | set(block_companies))
-			blocked_new = len(profile["blocked_companies"]) - len(existing)
-			_write_config(config)
+			with config_lock:
+				config = load_config(CONFIG_PATH)
+				profile = config.setdefault("profile", {})
+				existing = {str(name) for name in profile.get("blocked_companies") or []}
+				profile["blocked_companies"] = sorted(existing | set(block_companies))
+				blocked_new = len(profile["blocked_companies"]) - len(existing)
+				_write_config(config)
 
 		return _json_response({
 			"success": True,
@@ -2268,6 +2457,8 @@ def api_workbench_reject():
 			"blocked_companies": block_companies,
 			"blocked_new": blocked_new,
 		})
+	except ValueError as e:
+		return _json_response({"error": str(e)}, 400)
 	except IllegalJobStatusTransition as e:
 		return _api_error("ILLEGAL_STATUS_TRANSITION", str(e), status_code=409)
 	except Exception as e:
@@ -2557,10 +2748,11 @@ def api_inbox():
 def api_conversation_link(conversation_id):
 	"""A3 人工关联：把未匹配/歧义会话绑定到指定岗位。"""
 	try:
-		data = request.json
-	except Exception:
-		return _api_error("INVALID_JSON", "请求体必须是 JSON", status_code=400)
-	if not isinstance(data, dict) or not str(data.get("job_id") or "").strip():
+		conv_id = _parse_positive_int_id(conversation_id, "conversation_id")
+		data = _parse_json_object(allow_empty=False)
+	except ValueError as exc:
+		return _api_error("INVALID_REQUEST", str(exc), status_code=400)
+	if not str(data.get("job_id") or "").strip():
 		return _api_error("INVALID_REQUEST", "缺少 job_id", status_code=400)
 	job_id = str(data["job_id"]).strip()
 
@@ -2571,36 +2763,44 @@ def api_conversation_link(conversation_id):
 		).fetchone()
 		if not job:
 			return _api_error("JOB_NOT_FOUND", "岗位不存在或已进入回收站", status_code=404)
-		if not link_conversation(db, conversation_id, job_id):
+		if not link_conversation(db, conv_id, job_id):
 			return _api_error(
 				"CONVERSATION_NOT_LINKABLE",
 				"会话不存在或已处置（仅待处理会话可关联）",
 				status_code=409,
 			)
 		add_history(db, job_id, "replied", "回复工作台人工关联会话")
-		return _api_envelope({"conversation_id": conversation_id, "job_id": job_id})
+		return _api_envelope({"conversation_id": conv_id, "job_id": job_id})
 	finally:
 		db.close()
 
 
 @app.route("/api/conversations/<conversation_id>/dismiss", method="POST")
 def api_conversation_dismiss(conversation_id):
+	try:
+		conv_id = _parse_positive_int_id(conversation_id, "conversation_id")
+	except ValueError as exc:
+		return _api_error("INVALID_REQUEST", str(exc), status_code=400)
 	db = _get_web_db()
 	try:
-		if not set_conversation_handle_status(db, conversation_id, "dismissed"):
+		if not set_conversation_handle_status(db, conv_id, "dismissed"):
 			return _api_error("CONVERSATION_NOT_FOUND", "会话不存在", status_code=404)
-		return _api_envelope({"conversation_id": conversation_id, "handle_status": "dismissed"})
+		return _api_envelope({"conversation_id": conv_id, "handle_status": "dismissed"})
 	finally:
 		db.close()
 
 
 @app.route("/api/conversations/<conversation_id>/resolve", method="POST")
 def api_conversation_resolve(conversation_id):
+	try:
+		conv_id = _parse_positive_int_id(conversation_id, "conversation_id")
+	except ValueError as exc:
+		return _api_error("INVALID_REQUEST", str(exc), status_code=400)
 	db = _get_web_db()
 	try:
-		if not set_conversation_handle_status(db, conversation_id, "resolved"):
+		if not set_conversation_handle_status(db, conv_id, "resolved"):
 			return _api_error("CONVERSATION_NOT_FOUND", "会话不存在", status_code=404)
-		return _api_envelope({"conversation_id": conversation_id, "handle_status": "resolved"})
+		return _api_envelope({"conversation_id": conv_id, "handle_status": "resolved"})
 	finally:
 		db.close()
 
@@ -2608,9 +2808,13 @@ def api_conversation_resolve(conversation_id):
 @app.route("/api/conversations/<conversation_id>/draft", method="POST")
 def api_conversation_draft(conversation_id):
 	"""A3 回复草稿：只生成文本供复制，绝不发送（零平台副作用），生成后过事实校验。"""
+	try:
+		conv_id = _parse_positive_int_id(conversation_id, "conversation_id")
+	except ValueError as exc:
+		return _api_error("INVALID_REQUEST", str(exc), status_code=400)
 	db = _get_web_db()
 	try:
-		conv = get_conversation(db, conversation_id)
+		conv = get_conversation(db, conv_id)
 		if not conv:
 			return _api_error("CONVERSATION_NOT_FOUND", "会话不存在", status_code=404)
 		job_id = str(conv.get("job_id") or "").strip()
@@ -2632,7 +2836,7 @@ def api_conversation_draft(conversation_id):
 		)
 		issues = list(result.get("issues") or [])
 		return _api_envelope({
-			"conversation_id": conversation_id,
+			"conversation_id": conv_id,
 			"job_id": job_id,
 			"draft": result.get("draft"),
 			"fact_status": "verified" if (result.get("draft") and not issues) else "unverified",
@@ -2668,8 +2872,15 @@ def api_resume_version_download(resume_id):
 	else:
 		path = Path(row["pdf_path"]) if row["pdf_path"] else None
 
-	if not path or not path.exists():
+	if not path or not path.is_file():
 		return _json_response({"error": f"{format_requested.upper()} 文件不存在（可能未导出）"}, 404)
+	config = load_config(CONFIG_PATH)
+	custom_out = str((config.get("profile") or {}).get("resume_output_dir") or "").strip()
+	allowed_roots = [DATA_DIR, BASE_DIR]
+	if custom_out:
+		allowed_roots.append(Path(custom_out))
+	if not any(_is_path_within(path, root) for root in allowed_roots):
+		return _json_response({"error": "简历文件路径越界，拒绝下载"}, 403)
 	return static_file(path.name, root=str(path.parent), download=path.name)
 
 
@@ -2679,7 +2890,10 @@ def api_job_verify_welfare(job_id):
 
 	列表标签可能不完整/不真实，福利必须以 JD 原文为准。
 	"""
-	welfare_raw = request.params.get("welfare", "")
+	from urllib.parse import parse_qs
+
+	query_values = parse_qs(request.query_string or "", encoding="utf-8")
+	welfare_raw = str(query_values.get("welfare", [""])[0] or request.query.getunicode("welfare") or "")
 	keywords = [w.strip() for w in welfare_raw.replace("，", ",").split(",") if w.strip()]
 	if not keywords:
 		return _json_response({"error": "请提供要核验的福利关键词，逗号分隔"}, 400)
@@ -2756,8 +2970,15 @@ def api_job_resume_download(job_id):
 		if not row or not row["resume_path"]:
 			return _json_response({"error": "定制简历不存在"}, 404)
 		resume_path = Path(row["resume_path"])
-		if not resume_path.exists():
+		if not resume_path.is_file():
 			return _json_response({"error": "定制简历文件不存在"}, 404)
+		config = load_config(CONFIG_PATH)
+		custom_out = str((config.get("profile") or {}).get("resume_output_dir") or "").strip()
+		allowed_roots = [DATA_DIR, BASE_DIR]
+		if custom_out:
+			allowed_roots.append(Path(custom_out))
+		if not any(_is_path_within(resume_path, root) for root in allowed_roots):
+			return _json_response({"error": "定制简历路径越界，拒绝下载"}, 403)
 		return static_file(resume_path.name, root=str(resume_path.parent), download=resume_path.name)
 	finally:
 		db.close()
@@ -2774,7 +2995,7 @@ def _materials_paths():
     from openjob.config import load_config
     from openjob.resume_materials import resolve_library_paths
 
-    config = load_config()
+    config = load_config(CONFIG_PATH)
     enabled = bool((config.get("profile") or {}).get("resume_materials_enabled", True))
     xlsx_path, index_path = resolve_library_paths(config, DATA_DIR)
     return enabled, xlsx_path, index_path
@@ -2860,11 +3081,18 @@ def _materials_status_payload() -> dict:
 
 @app.route("/api/resume/materials/status")
 def api_materials_status():
-    return _json_response(_materials_status_payload())
+    from openjob.resume_materials import MaterialLibraryError
+
+    try:
+        return _json_response(_materials_status_payload())
+    except MaterialLibraryError as exc:
+        return _json_response({"error": str(exc)}, 400)
 
 
 @app.route("/api/resume/materials")
 def api_materials_list():
+    from openjob.resume_materials import MaterialLibraryError, load_index
+
     def _fix_query_mojibake(value: str) -> str:
         """bottle 对 QUERY_STRING 的中文按 latin-1 解码产生 mojibake，转回 utf-8。"""
         try:
@@ -2872,10 +3100,12 @@ def api_materials_list():
         except (UnicodeEncodeError, UnicodeDecodeError):
             return value
 
-    payload = _materials_status_payload()
+    try:
+        payload = _materials_status_payload()
+    except MaterialLibraryError as exc:
+        return _json_response({"error": str(exc)}, 400)
     if not payload["valid"]:
         return _json_response({"items": [], "total": 0, **payload})
-    from openjob.resume_materials import load_index
 
     _, _, index_path = _materials_paths()
     library = load_index(index_path)
@@ -2903,14 +3133,18 @@ def api_materials_analyze():
 
     cleanup_expired_import_sessions(DATA_DIR / "resume_material_imports")
     upload = request.files.get("file")
-    if upload is None or not upload.filename:
+    raw_name = _upload_filename(upload) if upload is not None else ""
+    if upload is None or not raw_name:
         return _json_response({"error": "请选择 .xlsx 文件"}, 400)
-    content = upload.file.read()
+    try:
+        content = _read_upload_bytes(upload)
+    except ValueError as exc:
+        return _json_response({"error": str(exc)}, 400)
     from openjob.resume_materials_import import analyze_workbook
 
     imports_dir = DATA_DIR / "resume_material_imports"
     try:
-        session = analyze_workbook(content, filename=upload.filename, imports_dir=imports_dir)
+        session = analyze_workbook(content, filename=raw_name, imports_dir=imports_dir)
     except Exception as exc:
         message = str(exc)
         if "10MB" in message or "xlsx" in message or "XLSX" in message or "ZIP" in message:
@@ -2926,10 +3160,10 @@ def api_materials_preview():
     from openjob.resume_materials_import import validate_import_sheet
 
     try:
-        data = request.json
-    except Exception:
-        return _json_response({"error": "请求体必须是 JSON"}, 400)
-    if not isinstance(data, dict) or not data.get("import_id"):
+        data = _parse_json_object(allow_empty=False)
+    except ValueError as exc:
+        return _json_response({"error": str(exc)}, 400)
+    if not data.get("import_id"):
         return _json_response({"error": "缺少 import_id"}, 400)
 
     try:
@@ -2939,12 +3173,18 @@ def api_materials_preview():
     except ValueError as exc:
         return _json_response({"error": str(exc)}, 400)
 
-    sheet_config = dict(data.get("sheet") or {})
+    raw_sheet = data.get("sheet")
+    if not isinstance(raw_sheet, dict):
+        return _json_response({"error": "sheet 必须是对象"}, 400)
+    sheet_config = dict(raw_sheet)
     name = str(sheet_config.get("name") or "")
     if not name:
         return _json_response({"error": "缺少 sheet.name"}, 400)
 
-    defaults = data.get("defaults") or {"resume_allowed": True, "priority": 3}
+    raw_defaults = data.get("defaults")
+    if raw_defaults is not None and not isinstance(raw_defaults, dict):
+        return _json_response({"error": "defaults 必须是对象"}, 400)
+    defaults = raw_defaults or {"resume_allowed": True, "priority": 3}
     try:
         result = validate_import_sheet(
             source_content, session=session, sheet_config=sheet_config, defaults=defaults,
@@ -3147,32 +3387,42 @@ def api_materials_import_cancel(import_id):
 @app.route("/api/resume/materials/upload", method="POST")
 def api_materials_upload():
     upload = request.files.get("file")
-    if upload is None or not upload.filename:
+    raw_name = _upload_filename(upload) if upload is not None else ""
+    if upload is None or not raw_name:
         return _json_response({"error": "请选择 .xlsx 素材文件"}, 400)
-    content = upload.file.read()
+    try:
+        content = _read_upload_bytes(upload)
+    except ValueError as exc:
+        return _json_response({"error": str(exc)}, 400)
     from openjob.resume_materials import MaterialLibraryError, parse_workbook, save_library_atomically
 
     try:
-        library = parse_workbook(content, filename=upload.filename)
+        library = parse_workbook(content, filename=raw_name)
     except MaterialLibraryError as exc:
         return _json_response({"error": str(exc)}, 400)
     except Exception as exc:
         return _json_response({"error": f"素材文件处理失败：{exc}"}, 500)
 
-    _, xlsx_path, index_path = _materials_paths()
+    try:
+        _, xlsx_path, index_path = _materials_paths()
+    except MaterialLibraryError as exc:
+        return _json_response({"error": str(exc)}, 400)
     try:
         with material_library_lock:
             save_library_atomically(library, content, xlsx_path=xlsx_path, index_path=index_path)
     except OSError as exc:
         return _json_response({"error": f"保存失败：{exc}"}, 500)
-    return _json_response({"success": True, "filename": upload.filename, "count": library.count, "sha256": library.sha256[:12]})
+    return _json_response({"success": True, "filename": raw_name, "count": library.count, "sha256": library.sha256[:12]})
 
 
 @app.route("/api/resume/materials/refresh", method="POST")
 def api_materials_refresh():
     from openjob.resume_materials import MaterialLibraryError, load_or_refresh_library
 
-    _, xlsx_path, index_path = _materials_paths()
+    try:
+        _, xlsx_path, index_path = _materials_paths()
+    except MaterialLibraryError as exc:
+        return _json_response({"error": str(exc)}, 400)
     if not xlsx_path.exists():
         return _json_response({"error": "未找到素材库文件，请先上传"}, 400)
     try:
@@ -3195,7 +3445,12 @@ def api_materials_template():
 
 @app.route("/api/resume/materials", method="DELETE")
 def api_materials_delete():
-    _, xlsx_path, index_path = _materials_paths()
+    from openjob.resume_materials import MaterialLibraryError
+
+    try:
+        _, xlsx_path, index_path = _materials_paths()
+    except MaterialLibraryError as exc:
+        return _json_response({"error": str(exc)}, 400)
     # 只允许删除位于 DATA_DIR 内的文件；边界用 resolve()+relative_to 校验，不用字符串前缀
     with material_library_lock:
         for path in (xlsx_path, index_path):
@@ -3203,8 +3458,8 @@ def api_materials_delete():
                 continue
             try:
                 path.resolve().relative_to(DATA_DIR.resolve())
-            except ValueError as exc:
-                raise _json_response({"error": "素材库路径越界，拒绝删除"}, 400) from exc
+            except ValueError:
+                return _json_response({"error": "素材库路径越界，拒绝删除"}, 400)
             path.unlink()
     return _json_response({"success": True})
 
@@ -3225,16 +3480,21 @@ def api_resume_bases_upload():
 		upload = request.files.get("file")
 	except Exception:
 		upload = None
-	if upload is None or not upload.filename:
+	raw_name = _upload_filename(upload) if upload is not None else ""
+	if upload is None or not raw_name:
 		return _json_response({"error": "请选择简历文件（md/docx/带文字层 pdf）"}, 400)
 
 	name = (request.forms.get("name") or "").strip()
 	direction = (request.forms.get("direction") or "").strip()
-	is_default = str(request.forms.get("is_default") or "").lower() in {"1", "true", "yes"}
+	is_default_raw = request.forms.get("is_default")
+	is_default = str(is_default_raw or "").lower() in {"1", "true", "yes"}
 
-	_original_bytes = upload.file.read()
 	try:
-		_stored_name, content = prepare_resume_content(upload.filename, _original_bytes)
+		_original_bytes = _read_upload_bytes(upload)
+	except ValueError as exc:
+		return _json_response({"error": str(exc)}, 400)
+	try:
+		_stored_name, content = prepare_resume_content(raw_name, _original_bytes)
 	except ResumeUploadError as exc:
 		return _json_response({"error": str(exc)}, 400)
 	if isinstance(content, bytes):
@@ -3245,10 +3505,11 @@ def api_resume_bases_upload():
 	if any(marker in content_text for marker in _RESUME_TEMPLATE_MARKERS):
 		return _json_response({"error": "检测到示例/占位身份信息，请上传真实简历底稿"}, 400)
 
-	display_name = name or Path(upload.filename).stem
+	display_name = name or Path(raw_name).stem
 	# 保存原始文件作为排版模板（仅 Word；其他格式无模板）
-	template_path = None
-	if Path(upload.filename).suffix.lower() == ".docx":
+	upload_is_docx = Path(raw_name).suffix.lower() == ".docx"
+	existing = None
+	if upload_is_docx:
 		template_dir = RESUME_DIR / "templates"
 		template_dir.mkdir(parents=True, exist_ok=True)
 
@@ -3261,25 +3522,30 @@ def api_resume_bases_upload():
 		finally:
 			db.close()
 
-	upload_is_docx = Path(upload.filename).suffix.lower() == ".docx"
-
 	db = _get_web_db()
 	try:
 		if upload_is_docx and existing:
-			# 同名/同方向重传 → 更新内容与模板，不新增
+			# 同名/同方向重传 → 更新内容、模板与元数据，不新增重复记录
 			base_id = str(existing["id"])
 			from openjob.db import update_base_resume as _update_base
 
-			_update_base(db, base_id, content_md=content.decode("utf-8", errors="replace") if isinstance(content, bytes) else content)
 			template_path = RESUME_DIR / "templates" / f"{base_id}.docx"
 			template_path.parent.mkdir(parents=True, exist_ok=True)
 			template_path.write_bytes(_original_bytes)
-			_update_base(db, base_id, template_path=str(template_path))
+			_update_base(
+				db,
+				base_id,
+				name=display_name if name else None,
+				direction=direction if direction else None,
+				is_default=True if is_default else None,
+				content_md=content_text,
+				template_path=str(template_path),
+			)
 			return _json_response({"success": True, "id": base_id, "name": display_name, "updated": True})
 
 		base_id = str(uuid4())
 		insert_base_resume(db, base_id=base_id, name=display_name, direction=direction,
-			content_md=content.decode("utf-8", errors="replace") if isinstance(content, bytes) else content,
+			content_md=content_text,
 			is_default=is_default)
 		if upload_is_docx:
 			template_path = RESUME_DIR / "templates" / f"{base_id}.docx"
@@ -3497,10 +3763,10 @@ def api_resume_version_patch(resume_id):
 @app.route("/api/resume/version/<resume_id>/export", method="POST")
 def api_resume_version_export(resume_id):
 	try:
-		body = request.json
-	except Exception:
-		body = {}
-	fmt = str((body or {}).get("format") or "both").strip().lower()
+		body = _parse_json_object()
+	except ValueError as exc:
+		return _json_response({"error": str(exc)}, 400)
+	fmt = str(body.get("format") or "both").strip().lower()
 	if fmt not in {"pdf", "docx", "md", "both"}:
 		return _json_response({"error": "format 只支持 pdf / docx / md / both"}, 400)
 
@@ -3550,16 +3816,20 @@ def api_resume_version_mark_sent(resume_id):
 
 @app.route("/api/history/<history_id>/reply", method="POST")
 def api_history_reply(history_id):
+	try:
+		hist_id = _parse_positive_int_id(history_id, "history_id")
+		body = _parse_json_object()
+	except ValueError as exc:
+		return _json_response({"error": str(exc)}, 400)
 	db = _get_web_db()
 	try:
-		body = request.json or {}
 		message = str(body.get("message", "")).strip()
 		if not message:
 			return _json_response({"error": "回复内容不能为空"}, 400)
 
 		row = db.execute(
 			"SELECT id, job_id, action, detail FROM history WHERE id = ?",
-			(history_id,),
+			(hist_id,),
 		).fetchone()
 		if not row:
 			return _json_response({"error": "待回复记录不存在"}, 404)
@@ -3568,6 +3838,8 @@ def api_history_reply(history_id):
 
 		from openjob.executor.monitor import _build_reply_resolution_detail, _parse_reply_detail
 
+		# 先校验并迁移状态，避免状态冲突 409 时已经提前提交 replied 台账
+		transition_job_status(db, row["job_id"], "replied")
 		add_history(
 			db,
 			row["job_id"],
@@ -3580,7 +3852,6 @@ def api_history_reply(history_id):
 				int(row["id"]),
 			),
 		)
-		transition_job_status(db, row["job_id"], "replied")
 		pending_payload = _parse_reply_detail(row["detail"])
 		hr_question = str(pending_payload.get("hr_question") or "").strip()
 		record_job_reply(db, row["job_id"], hr_question[:60])
@@ -3638,22 +3909,29 @@ def api_config_get():
 @app.route("/api/config", method="POST")
 def api_config_post():
 	try:
-		import yaml
-		data = request.json
+		data = _parse_json_object(allow_empty=False)
 		if not data:
 			return _json_response({"error": "Empty body"}, 400)
-		if not isinstance(data, dict):
-			return _json_response({"error": "Config body must be an object"}, 400)
-		data = _sanitize_config_for_write(data)
-		normalize_schedule_config(data)
+		with config_lock:
+			data = _sanitize_config_for_write(data)
+			normalize_schedule_config(data)
 
-		# Basic validation
-		profile = data.get("profile", {})
-		if profile.get("salary_min", 0) > profile.get("salary_max", 0) and profile.get("salary_max", 0) > 0:
-			return _json_response({"error": "salary_min must be <= salary_max"}, 400)
+			# Basic validation
+			profile = data.get("profile", {})
+			if profile is None:
+				profile = {}
+			if not isinstance(profile, dict):
+				return _json_response({"error": "profile 必须是对象"}, 400)
+			try:
+				sal_min = float(profile.get("salary_min", 0) or 0)
+				sal_max = float(profile.get("salary_max", 0) or 0)
+			except (TypeError, ValueError):
+				return _json_response({"error": "薪资上下限必须是数字"}, 400)
+			if sal_min > sal_max and sal_max > 0:
+				return _json_response({"error": "salary_min must be <= salary_max"}, 400)
 
-		# Write YAML (backend exclusively owns YAML serialization)
-		_write_config(data)
+			# Write YAML (backend exclusively owns YAML serialization)
+			_write_config(data)
 
 		return _json_response({"success": True, "message": "配置已保存"})
 	except ValueError as e:
@@ -3689,13 +3967,13 @@ def api_cities():
 @app.route("/api/config/cities/lookup", method="POST")
 def api_city_lookup():
 	try:
-		body = request.json or {}
+		body = _parse_json_object()
 		city = str(body.get("city") or "").strip()
 		city_code = get_city_map(BASE_DIR).get(city)
 		if city_code:
 			return _json_response({"name": city, "code": city_code})
 		return _json_response(lookup_city(city))
-	except CityLookupError as exc:
+	except (CityLookupError, ValueError) as exc:
 		return _json_response({"error": str(exc)}, 400)
 
 
@@ -3951,23 +4229,25 @@ def api_resume_upload():
 		if not upload:
 			return _json_response({"error": "No file uploaded"}, 400)
 
-		# Validate size (10MB max)
-		content = upload.file.read()
-		if len(content) > 10 * 1024 * 1024:
-			return _json_response({"error": "文件大小超过 10MB 限制"}, 400)
+		# Validate size (10MB max) without buffering unbounded streams into RAM
+		try:
+			content = _read_upload_bytes(upload)
+		except ValueError as exc:
+			return _json_response({"error": str(exc)}, 400)
 
 		# Bottle's normalized `filename` strips non-ASCII characters. Use the
 		# raw browser filename and apply our own Unicode-safe sanitization.
-		raw_name = upload.raw_filename or upload.filename
+		raw_name = _upload_filename(upload)
 		safe_name, stored_content = prepare_resume_content(raw_name, content)
 		RESUME_DIR.mkdir(parents=True, exist_ok=True)
 		dest = RESUME_DIR / safe_name
 		dest.write_bytes(stored_content)
 
-		# Update config
-		config = load_config(CONFIG_PATH)
-		config.setdefault("profile", {})["resume_path"] = str(dest)
-		_write_config(config)
+		# Update config atomically under config_lock
+		with config_lock:
+			config = load_config(CONFIG_PATH)
+			config.setdefault("profile", {})["resume_path"] = str(dest)
+			_write_config(config)
 
 		return _json_response({
 			"success": True,
@@ -3984,12 +4264,11 @@ def api_resume_upload():
 @app.route("/api/resume", method="DELETE")
 def api_resume_delete():
 	try:
-		import yaml
-		config = load_config(CONFIG_PATH)
-
-		# Never delete the master resume from disk; only detach it from config.
-		config.setdefault("profile", {})["resume_path"] = ""
-		_write_config(config)
+		with config_lock:
+			config = load_config(CONFIG_PATH)
+			# Never delete the master resume from disk; only detach it from config.
+			config.setdefault("profile", {})["resume_path"] = ""
+			_write_config(config)
 
 		return _json_response({"success": True})
 	except Exception as e:
@@ -4043,9 +4322,9 @@ def serve_spa(filepath="index.html"):
 	if str(filepath).startswith("api/"):
 		return _json_response({"error": "Not found"}, 404)
 
-	# Try serving the exact file first
+	# Try serving the exact file first (strictly inside FRONTEND_DIR to avoid path traversal oracle)
 	file_path = FRONTEND_DIR / filepath
-	if file_path.is_file():
+	if _is_path_within(file_path, FRONTEND_DIR) and file_path.is_file():
 		return _serve_static(filepath, FRONTEND_DIR)
 	# SPA fallback: return index.html for all non-API routes
 	return _serve_static("index.html", FRONTEND_DIR)
@@ -4083,34 +4362,53 @@ class _GzipMiddleware:
 
 	def __call__(self, environ, start_response):
 		accepts = environ.get("HTTP_ACCEPT_ENCODING", "")
-		if "gzip" not in accepts.lower():
+		if "gzip" not in accepts.lower() or environ.get("REQUEST_METHOD") == "HEAD":
 			return self.wrapped(environ, start_response)
 
-		status_headers = {}
+		status_headers: dict = {}
+
 		def sr(status, headers, exc_info=None):
 			status_headers["status"] = status
 			status_headers["headers"] = list(headers)
 
-		body = self.wrapped(environ, sr)
+		app_iter = self.wrapped(environ, sr)
 		try:
-			body = b"".join(body)
-		except Exception:
-			start_response(status_headers["status"], status_headers["headers"])
-			return [body] if isinstance(body, bytes) else [b""]
+			body = b"".join(
+				chunk if isinstance(chunk, (bytes, bytearray)) else str(chunk).encode("utf-8")
+				for chunk in app_iter
+			)
+		finally:
+			if hasattr(app_iter, "close"):
+				try:
+					app_iter.close()
+				except Exception:
+					pass
 
-		headers = dict(status_headers["headers"])
-		content_type = headers.get("Content-Type", "")
-		if not any(t in content_type for t in self._COMPRESSIBLE) or len(body) < self._MIN_SIZE:
-			start_response(status_headers["status"], status_headers["headers"])
+		status = status_headers.get("status", "200 OK")
+		raw_headers = status_headers.get("headers", [])
+		headers_lower = {k.lower(): v for k, v in raw_headers}
+		content_type = headers_lower.get("content-type", "")
+		status_code = int(status.split(" ", 1)[0]) if status[:3].isdigit() else 200
+		already_encoded = "content-encoding" in headers_lower
+		if (
+			status_code != 200
+			or already_encoded
+			or not any(t in content_type for t in self._COMPRESSIBLE)
+			or len(body) < self._MIN_SIZE
+		):
+			start_response(status, raw_headers)
 			return [body]
 
 		import gzip as _gzip
 
 		compressed = _gzip.compress(body, 6)
-		out_headers = [(k, v) for k, v in status_headers["headers"] if k.lower() not in ("content-length",)]
+		out_headers = [(k, v) for k, v in raw_headers if k.lower() not in ("content-length", "vary")]
+		existing_vary = headers_lower.get("vary", "")
+		vary_val = f"{existing_vary}, Accept-Encoding" if existing_vary and "accept-encoding" not in existing_vary.lower() else (existing_vary or "Accept-Encoding")
+		out_headers.append(("Vary", vary_val))
 		out_headers.append(("Content-Encoding", "gzip"))
 		out_headers.append(("Content-Length", str(len(compressed))))
-		start_response(status_headers["status"], out_headers)
+		start_response(status, out_headers)
 		return [compressed]
 
 def run_server(host: str = "127.0.0.1", port: int = 8686, open_browser: bool = True):

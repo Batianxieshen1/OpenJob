@@ -710,7 +710,7 @@ class ZhilianCollector:
                             message = str(exc) or "智联列表解析失败，可能是页面结构变化"
                             return PlatformCollectionResult(self.platform, "blocked", code, message)
                         if not items:
-                            return PlatformCollectionResult(self.platform, "completed", "no_results", "智联没有更多搜索结果")
+                            break
                         for raw_item in items:
                             card_index = raw_item.get("card_index") if isinstance(raw_item, dict) else None
                             if card_index is not None:

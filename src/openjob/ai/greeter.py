@@ -52,15 +52,14 @@ class GreetingFactError(ValueError):
     """Generated greeting contains facts outside the verified source set."""
 
 
-def _ensure_university_tag(greeting: str) -> str:
-    """确定性后处理：学校名统一带 211 标记（用户明确要求的自报优势）。
-
-    - 「岭南师范大学」→「岭南师范大学（211）」（已有 211 标记则不动）；
-    - 简称「岭南师大/岭师」→「岭南师范大学（211）」；
-    - 括号用全角，与底稿教育行写法一致。
-    """
+def _ensure_university_tag(greeting: str, trusted_text: str | None = None) -> str:
+    """确定性后处理：仅当可信简历/底稿本身包含 211 标记时才补全，避免无中生有编造学历标签。"""
     text = str(greeting or "")
+    if trusted_text is not None and "211" not in str(trusted_text):
+        return text
     if "岭南师范大学（211）" in text or "岭南师范大学(211)" in text:
+        return text
+    if trusted_text is None:
         return text
     text = text.replace("岭南师范大学", "岭南师范大学（211）")
     text = text.replace("岭南师大", "岭南师范大学（211）").replace("岭师", "岭南师范大学（211）")
@@ -783,165 +782,168 @@ def generate_reply_draft(db, job: dict, hr_message: str, config: dict) -> dict:
 def generate_greetings(config: dict) -> int:
     """Generate greetings for approved jobs with optional self-review. Returns count generated."""
     db = _runtime_db()
-    jobs = get_jobs_by_status(db, "approved")
-    _workbench_job_ids = {str(job_id) for job_id in config.get("_workbench_job_ids", [])}
-    if _workbench_job_ids:
-        jobs = [job for job in jobs if str(job["id"]) in _workbench_job_ids]
-
-    if not jobs:
-        console.print("[yellow]没有已确认的岗位可生成招呼语。请先运行 `openjob confirm`，或使用 `openjob run` 执行完整流程。[/yellow]")
-        db.close()
-        return 0
-
-    # Context is built per job because each JD may select a different real base
-    # resume and a different set of resume_allowed material candidates.
-
-    ai_cfg = config.get("ai", {})
-    review_threshold = ai_cfg.get("greeting_review_threshold", 7.0)
     try:
-        max_iterations = max(0, int(ai_cfg.get("greeting_max_iterations", 2) or 0))
-    except (TypeError, ValueError):
-        max_iterations = 2
+        jobs = get_jobs_by_status(db, "approved")
+        _workbench_job_ids = {str(job_id) for job_id in config.get("_workbench_job_ids", [])}
+        if _workbench_job_ids:
+            jobs = [job for job in jobs if str(job["id"]) in _workbench_job_ids]
 
-    recent_rows = db.execute(
-        """
-        SELECT greeting
-        FROM jobs
-        WHERE greeting IS NOT NULL AND trim(greeting) != ''
-        ORDER BY updated_at DESC
-        LIMIT 20
-        """
-    ).fetchall()
-    recent_openings = [
-        opening
-        for row in recent_rows
-        if (opening := _opening_signature(str(row["greeting"] or "")))
-    ]
+        if not jobs:
+            console.print("[yellow]没有已确认的岗位可生成招呼语。请先运行 `openjob confirm`，或使用 `openjob run` 执行完整流程。[/yellow]")
+            return 0
 
-    count = 0
-    failed = 0
-    pause_reason = ""
-    stop_event = config.get("_workbench_stop_event")
-    cancelled = False
+        # Context is built per job because each JD may select a different real base
+        # resume and a different set of resume_allowed material candidates.
 
-    with Progress(
-        SpinnerColumn(),
-        TextColumn("[progress.description]{task.description}"),
-        console=console
-    ) as progress:
-        task = progress.add_task(f"生成招呼语 (0/{len(jobs)})", total=len(jobs))
+        ai_cfg = config.get("ai", {})
+        review_threshold = ai_cfg.get("greeting_review_threshold", 7.0)
+        try:
+            max_iterations = max(0, int(ai_cfg.get("greeting_max_iterations", 2) or 0))
+        except (TypeError, ValueError):
+            max_iterations = 2
 
-        for index, job in enumerate(jobs, start=1):
-            if stop_event is not None and stop_event.is_set():
-                break
-            try:
-                greeting_context = _build_greeting_context(db, job, config)
-            except (GreetingFactError, OSError, ValueError, RuntimeError) as exc:
-                reason = str(exc)
-                failed += 1
-                add_history(db, job["id"], "greeting_fact_failed", reason)
-                _persist_greeting(db, job["id"], str(job.get("greeting") or ""), fact_status="failed", fact_error=reason)
-                _notify(config, f"已阻止 {job['company']}｜{job['title']}：{reason}", error=True)
-                progress.update(task, advance=1, description=f"生成招呼语 ({index}/{len(jobs)})")
-                continue
-            best_greeting = None
-            pause_after_current = ""
+        recent_rows = db.execute(
+            """
+            SELECT greeting
+            FROM jobs
+            WHERE greeting IS NOT NULL AND trim(greeting) != ''
+            ORDER BY updated_at DESC
+            LIMIT 20
+            """
+        ).fetchall()
+        recent_openings = [
+            opening
+            for row in recent_rows
+            if (opening := _opening_signature(str(row["greeting"] or "")))
+        ]
 
-            for iteration in range(max_iterations + 1):
+        count = 0
+        failed = 0
+        pause_reason = ""
+        stop_event = config.get("_workbench_stop_event")
+        cancelled = False
+
+        with Progress(
+            SpinnerColumn(),
+            TextColumn("[progress.description]{task.description}"),
+            console=console
+        ) as progress:
+            task = progress.add_task(f"生成招呼语 (0/{len(jobs)})", total=len(jobs))
+
+            for index, job in enumerate(jobs, start=1):
                 if stop_event is not None and stop_event.is_set():
                     break
-                critique = ""
-                if iteration > 0 and best_greeting:
+                try:
+                    greeting_context = _build_greeting_context(db, job, config)
+                except (GreetingFactError, OSError, ValueError, RuntimeError) as exc:
+                    reason = str(exc)
+                    failed += 1
+                    add_history(db, job["id"], "greeting_fact_failed", reason)
+                    _persist_greeting(db, job["id"], str(job.get("greeting") or ""), fact_status="failed", fact_error=reason)
+                    _notify(config, f"已阻止 {job['company']}｜{job['title']}：{reason}", error=True)
+                    progress.update(task, advance=1, description=f"生成招呼语 ({index}/{len(jobs)})")
+                    continue
+                best_greeting = None
+                pause_after_current = ""
+
+                for iteration in range(max_iterations + 1):
+                    if stop_event is not None and stop_event.is_set():
+                        break
+                    critique = ""
+                    if iteration > 0 and best_greeting:
+                        try:
+                            review = _review_with_token_retry(best_greeting, job, config)
+                        except OperationCancelled:
+                            cancelled = True
+                            break
+                        except AIRequestError as exc:
+                            pause_after_current = exc.user_message
+                            break
+                        style_issues = _greeting_style_issues(best_greeting, recent_openings)
+                        if review is None and not style_issues:
+                            _notify(
+                                config,
+                                f"{job['company']}｜{job['title']} 的质量检查返回格式无法识别，已保留可用招呼语并继续。",
+                            )
+                            break
+                        if review and review.get("avg", 10) >= review_threshold and not style_issues:
+                            break
+                        critique_parts = style_issues[:]
+                        if review and review.get("critique"):
+                            critique_parts.append(str(review["critique"]))
+                        critique = "；".join(critique_parts)
+
                     try:
-                        review = _review_with_token_retry(best_greeting, job, config)
+                        greeting = _generate_with_token_retry(
+                            job,
+                            greeting_context.resume_summary,
+                            config,
+                            critique,
+                            recent_openings,
+                            material_context=greeting_context.material_context,
+                        )
                     except OperationCancelled:
                         cancelled = True
                         break
                     except AIRequestError as exc:
-                        pause_after_current = exc.user_message
+                        if best_greeting:
+                            pause_after_current = exc.user_message
+                        else:
+                            pause_reason = exc.user_message
                         break
-                    style_issues = _greeting_style_issues(best_greeting, recent_openings)
-                    if review is None and not style_issues:
-                        _notify(
-                            config,
-                            f"{job['company']}｜{job['title']} 的质量检查返回格式无法识别，已保留可用招呼语并继续。",
-                        )
+
+                    if not greeting:
+                        if not best_greeting:
+                            failed += 1
                         break
-                    if review and review.get("avg", 10) >= review_threshold and not style_issues:
+
+                    best_greeting = _ensure_university_tag(greeting, greeting_context.trusted_text)
+                    if max_iterations == 0:
                         break
-                    critique_parts = style_issues[:]
-                    if review and review.get("critique"):
-                        critique_parts.append(str(review["critique"]))
-                    critique = "；".join(critique_parts)
 
-                try:
-                    greeting = _generate_with_token_retry(
-                        job,
-                        greeting_context.resume_summary,
-                        config,
-                        critique,
-                        recent_openings,
-                        material_context=greeting_context.material_context,
-                    )
-                except OperationCancelled:
-                    cancelled = True
+                if cancelled or (stop_event is not None and stop_event.is_set()):
                     break
-                except AIRequestError as exc:
-                    if best_greeting:
-                        pause_after_current = exc.user_message
-                    else:
-                        pause_reason = exc.user_message
-                    break
+                if not best_greeting:
+                    if not pause_reason and not (stop_event is not None and stop_event.is_set()):
+                        add_history(db, job["id"], "greeting_failed", "AI 未返回完整招呼语，岗位保留为待生成")
+                    progress.update(task, advance=1, description=f"生成招呼语 ({index}/{len(jobs)})")
+                    if pause_reason:
+                        break
+                    continue
 
-                if not greeting:
-                    if not best_greeting:
-                        failed += 1
-                    break
+                fact_issues = _greeting_fact_issues(best_greeting, greeting_context.trusted_text)
+                if fact_issues:
+                    reason = "；".join(fact_issues[:5])
+                    failed += 1
+                    _persist_greeting(db, job["id"], best_greeting, fact_status="failed", source_json=json.dumps(greeting_context.source, ensure_ascii=False), fact_error=reason)
+                    add_history(db, job["id"], "greeting_fact_failed", reason)
+                    _notify(config, f"已阻止 {job['company']}｜{job['title']}：{reason}", error=True)
+                    progress.update(task, advance=1, description=f"生成招呼语 ({index}/{len(jobs)})")
+                    if pause_after_current:
+                        pause_reason = pause_after_current
+                        break
+                    continue
 
-                best_greeting = _ensure_university_tag(greeting)
-                if max_iterations == 0:
-                    break
-
-            if cancelled or (stop_event is not None and stop_event.is_set()):
-                break
-            if not best_greeting:
-                if not pause_reason and not (stop_event is not None and stop_event.is_set()):
-                    add_history(db, job["id"], "greeting_failed", "AI 未返回完整招呼语，岗位保留为待生成")
+                _persist_greeting(
+                    db,
+                    job["id"],
+                    best_greeting,
+                    fact_status="verified",
+                    source_json=json.dumps({**greeting_context.source, "style": _greeting_style_features(best_greeting)}, ensure_ascii=False),
+                    fact_error=None,
+                )
+                transition_job_status(db, job["id"], "ready")
+                opening = _opening_signature(best_greeting)
+                if opening:
+                    recent_openings.append(opening)
+                count += 1
                 progress.update(task, advance=1, description=f"生成招呼语 ({index}/{len(jobs)})")
-                if pause_reason:
+
+                if pause_after_current:
+                    pause_reason = pause_after_current
                     break
-                continue
-
-            fact_issues = _greeting_fact_issues(best_greeting, greeting_context.trusted_text)
-            if fact_issues:
-                reason = "；".join(fact_issues[:5])
-                failed += 1
-                _persist_greeting(db, job["id"], best_greeting, fact_status="failed", source_json=json.dumps(greeting_context.source, ensure_ascii=False), fact_error=reason)
-                add_history(db, job["id"], "greeting_fact_failed", reason)
-                _notify(config, f"已阻止 {job['company']}｜{job['title']}：{reason}", error=True)
-                progress.update(task, advance=1, description=f"生成招呼语 ({index}/{len(jobs)})")
-                continue
-
-            _persist_greeting(
-                db,
-                job["id"],
-                best_greeting,
-                fact_status="verified",
-                source_json=json.dumps({**greeting_context.source, "style": _greeting_style_features(best_greeting)}, ensure_ascii=False),
-                fact_error=None,
-            )
-            transition_job_status(db, job["id"], "ready")
-            opening = _opening_signature(best_greeting)
-            if opening:
-                recent_openings.append(opening)
-            count += 1
-            progress.update(task, advance=1, description=f"生成招呼语 ({index}/{len(jobs)})")
-
-            if pause_after_current:
-                pause_reason = pause_after_current
-                break
-
-    db.close()
+    finally:
+        db.close()
     if pause_reason:
         remaining = max(len(jobs) - count, 0)
         _notify(

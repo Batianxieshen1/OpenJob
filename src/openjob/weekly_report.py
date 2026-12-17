@@ -34,17 +34,45 @@ def collect_weekly_stats(db_path: Path, now: datetime | None = None) -> dict[str
     """汇总本周/上周核心漏斗数字与待办（只读）。"""
     now = now or datetime.now()
     report_start, report_end, prev_start = _week_window(now)
-    conn = sqlite3.connect(f"file:{db_path}?mode=ro", uri=True)
+    conn = sqlite3.connect(f"{db_path.resolve().as_uri()}?mode=ro", uri=True, timeout=15.0)
     conn.row_factory = sqlite3.Row
     try:
 
         def week(start: str, end: str) -> dict[str, int]:
             return {
-                "collected": _count(conn, "SELECT COUNT(*) FROM jobs WHERE created_at >= ? AND created_at < ?", (start, end)),
-                "passed": _count(conn, "SELECT COUNT(*) FROM history WHERE action='approved' AND created_at >= ? AND created_at < ?", (start, end)),
-                "sent": _count(conn, "SELECT COUNT(*) FROM history WHERE action='sent' AND created_at >= ? AND created_at < ?", (start, end)),
-                "replied": _count(conn, "SELECT COUNT(*) FROM jobs WHERE replied_at >= ? AND replied_at < ?", (start, end)),
-                "errors": _count(conn, "SELECT COUNT(*) FROM history WHERE action IN ('error','score_failed') AND created_at >= ? AND created_at < ?", (start, end)),
+                "collected": _count(
+                    conn,
+                    "SELECT COUNT(*) FROM jobs WHERE deleted_at IS NULL "
+                    "AND datetime(created_at, 'localtime') >= ? AND datetime(created_at, 'localtime') < ?",
+                    (start, end),
+                ),
+                "passed": _count(
+                    conn,
+                    "SELECT COUNT(*) FROM history h JOIN jobs j ON h.job_id = j.id "
+                    "WHERE j.deleted_at IS NULL AND h.action='approved' "
+                    "AND datetime(h.created_at, 'localtime') >= ? AND datetime(h.created_at, 'localtime') < ?",
+                    (start, end),
+                ),
+                "sent": _count(
+                    conn,
+                    "SELECT COUNT(*) FROM history h JOIN jobs j ON h.job_id = j.id "
+                    "WHERE j.deleted_at IS NULL AND h.action IN ('sent', 'manual_sent') "
+                    "AND datetime(h.created_at, 'localtime') >= ? AND datetime(h.created_at, 'localtime') < ?",
+                    (start, end),
+                ),
+                "replied": _count(
+                    conn,
+                    "SELECT COUNT(*) FROM jobs WHERE deleted_at IS NULL AND replied_at IS NOT NULL "
+                    "AND datetime(replied_at, 'localtime') >= ? AND datetime(replied_at, 'localtime') < ?",
+                    (start, end),
+                ),
+                "errors": _count(
+                    conn,
+                    "SELECT COUNT(*) FROM history h JOIN jobs j ON h.job_id = j.id "
+                    "WHERE j.deleted_at IS NULL AND h.action IN ('error','score_failed') "
+                    "AND datetime(h.created_at, 'localtime') >= ? AND datetime(h.created_at, 'localtime') < ?",
+                    (start, end),
+                ),
             }
 
         stats = {
@@ -64,7 +92,8 @@ def collect_weekly_stats(db_path: Path, now: datetime | None = None) -> dict[str
             dict(row)
             for row in conn.execute(
                 "SELECT company, COUNT(*) AS job_count, MAX(score) AS best_score FROM jobs "
-                "WHERE created_at >= ? AND created_at < ? AND deleted_at IS NULL "
+                "WHERE datetime(created_at, 'localtime') >= ? AND datetime(created_at, 'localtime') < ? "
+                "AND deleted_at IS NULL "
                 "GROUP BY company ORDER BY job_count DESC LIMIT 5",
                 (report_start, report_end),
             ).fetchall()

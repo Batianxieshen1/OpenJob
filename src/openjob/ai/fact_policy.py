@@ -231,7 +231,7 @@ def _identity_in_trusted(value: str, trusted: str) -> bool:
     return _covered_by_trusted(remainder, trusted)
 
 _CONTACT_NUMBER_RE = re.compile(
-    r"\b(?:1[3-9]\d{9}|\d{6,18}@[A-Za-z0-9.-]+|\d{2,}(?:\.\d+)?%?)\b"
+    r"(?:(?<!\d)1[3-9]\d{9}(?!\d)|[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}|(?<!\d)\d{2,}(?:\.\d+)?%?(?!\d))"
 )
 
 

@@ -2,10 +2,11 @@
 
 import re
 
-from openjob.job_filters import matching_blocked_company, matching_deal_breaker
+from openjob.job_filters import matching_blocked_company, matching_deal_breaker, parse_monthly_salary_k
 
 
-_INTERNSHIP_KEYWORDS = ("实习", "intern", "internship", "管培")
+_INTERNSHIP_CJK_KEYWORDS = ("实习", "管培")
+_INTERNSHIP_EN_PATTERN = re.compile(r"\bintern(?:ship)?\b", re.IGNORECASE)
 _ANONYMOUS_COMPANY_PATTERN = re.compile(
     r"^(?:[\u4e00-\u9fff]{2,4})?某.+(?:公司|企业|集团)$"
 )
@@ -48,20 +49,15 @@ def quick_score(job: dict, config: dict) -> tuple[int, str]:
 
 
 def _contains_internship_signal(job: dict) -> bool:
-    title = (job.get("title") or "").lower()
-    return any(keyword.lower() in title for keyword in _INTERNSHIP_KEYWORDS)
+    title = str(job.get("title") or "")
+    if any(keyword in title for keyword in _INTERNSHIP_CJK_KEYWORDS):
+        return True
+    return bool(_INTERNSHIP_EN_PATTERN.search(title))
 
 
 def _parse_salary_max_k(salary: str) -> float | None:
-    range_match = re.search(r"(\d+(?:\.\d+)?)\s*[kK]?\s*-\s*(\d+(?:\.\d+)?)\s*[kK]", salary)
-    if range_match:
-        return max(float(range_match.group(1)), float(range_match.group(2)))
-
-    single_match = re.search(r"(\d+(?:\.\d+)?)\s*[kK]", salary)
-    if single_match:
-        return float(single_match.group(1))
-
-    return None
+    parsed = parse_monthly_salary_k(salary)
+    return parsed[1] if parsed is not None else None
 
 
 def _as_number(value: object) -> float:

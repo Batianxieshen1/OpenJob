@@ -26,7 +26,10 @@ _MIGRATIONS = (
     "_migrate_v2_11",
     "_migrate_v2_12",
 )
-DELETION_PROTECTED_STATUSES = {"sent", "replied", "resume_sent", "needs_resume", "follow_up_sent"}
+DELETION_PROTECTED_STATUSES = {
+    "sent", "replied", "resume_sent", "needs_resume", "follow_up_sent",
+    "interview", "offer", "hr_rejected", "closed",
+}
 DELETION_PROTECTED_HISTORY_ACTIONS = {
     "sent", "manual_sent", "replied", "resume_sent", "needs_resume", "follow_up_sent", "reply_pending", "auto_replied",
 }
@@ -55,19 +58,39 @@ class JobManualSentConflictError(ValueError):
         self.not_found = not_found or []
 
 
+def _sqlite_readonly_uri(path: Path) -> str:
+    """Build a percent-encoded SQLite read-only URI safe for '#', '?', '%' and CJK paths."""
+    return f"{path.resolve().as_uri()}?mode=ro"
+
+
 def get_db(db_path: Path | None = None) -> sqlite3.Connection:
-    """Get a database connection, creating tables if needed.
+    """Get a database connection, creating tables and migrating only when schema is stale.
 
     C4：若已有库的 schema 版本落后于当前代码（即将发生迁移），迁移前先自动备份一份。
+    已追平 SCHEMA_VERSION 的库走零写锁快路径，避免每次请求重复全表扫描与写事务。
     """
     path = db_path or DB_PATH
     path.parent.mkdir(parents=True, exist_ok=True)
-    _backup_if_schema_stale(path)
-    conn = sqlite3.connect(str(path))
-    conn.row_factory = sqlite3.Row
-    conn.execute("PRAGMA journal_mode=WAL")
-    _init_tables(conn)
-    return conn
+    conn = sqlite3.connect(str(path), timeout=15.0)
+    try:
+        conn.row_factory = sqlite3.Row
+        conn.execute("PRAGMA busy_timeout=15000")
+        stored = int(conn.execute("PRAGMA user_version").fetchone()[0] or 0)
+        if stored >= SCHEMA_VERSION:
+            return conn
+        has_jobs = bool(
+            conn.execute(
+                "SELECT 1 FROM sqlite_master WHERE type='table' AND name='jobs' LIMIT 1"
+            ).fetchone()
+        )
+        if has_jobs:
+            backup_database(backup_dir=path.parent / "backups", source=path)
+        conn.execute("PRAGMA journal_mode=WAL")
+        _init_tables(conn)
+        return conn
+    except Exception:
+        conn.close()
+        raise
 
 
 def _backup_if_schema_stale(path: Path) -> None:
@@ -75,7 +98,7 @@ def _backup_if_schema_stale(path: Path) -> None:
     if not path.exists():
         return
     try:
-        probe = sqlite3.connect(f"file:{path}?mode=ro", uri=True)
+        probe = sqlite3.connect(_sqlite_readonly_uri(path), uri=True, timeout=15.0)
         try:
             stored = int(probe.execute("PRAGMA user_version").fetchone()[0] or 0)
             has_jobs = bool(
@@ -391,7 +414,10 @@ def mark_external_jobs_sent(conn: sqlite3.Connection, job_ids: Any, *, confirmed
     if not_found:
         raise JobManualSentConflictError("存在不存在的岗位，未执行标记", not_found=not_found)
 
-    completed_statuses = {"sent", "replied", "resume_sent", "needs_resume", "follow_up_sent"}
+    completed_statuses = {
+        "sent", "replied", "resume_sent", "needs_resume", "follow_up_sent",
+        "interview", "offer", "hr_rejected", "closed",
+    }
     already_sent: list[str] = []
     blocked: list[dict[str, Any]] = []
     pending_rows: list[dict[str, Any]] = []
@@ -399,14 +425,21 @@ def mark_external_jobs_sent(conn: sqlite3.Connection, job_ids: Any, *, confirmed
         job_id = str(row["id"])
         reasons: list[str] = []
         platform = str(row.get("source_platform") or "boss")
+        current_status = str(row.get("status") or "")
         if row.get("deleted_at") is not None:
             reasons.append("岗位已进入回收站")
         if platform not in EXTERNAL_MANUAL_SEND_PLATFORMS:
             reasons.append("仅智联招聘和前程无忧支持手动标记已发送")
+        if not reasons and current_status in completed_statuses:
+            already_sent.append(job_id)
+            continue
+        if not reasons:
+            try:
+                validate_job_status_transition(current_status, "sent", via="manual_external")
+            except ValueError as exc:
+                reasons.append(str(exc))
         if reasons:
             blocked.append({"job_id": job_id, "reasons": reasons})
-        elif str(row.get("status") or "") in completed_statuses:
-            already_sent.append(job_id)
         else:
             pending_rows.append(row)
     if blocked:
@@ -470,8 +503,10 @@ def permanent_delete_jobs(
     with conn:
         placeholders = ",".join("?" for _ in ids)
         conn.execute(f"DELETE FROM history WHERE job_id IN ({placeholders})", ids)
-        # 收尾 Batch B：同步清理来源观察，避免孤儿记录（软删除/恢复不受影响）
+        # 收尾 Batch B：同步清理来源观察、简历版本与会话关联，避免孤儿记录（软删除/恢复不受影响）
         conn.execute(f"DELETE FROM job_source_observations WHERE job_id IN ({placeholders})", ids)
+        conn.execute(f"DELETE FROM resumes WHERE job_id IN ({placeholders})", ids)
+        conn.execute(f"UPDATE conversations SET job_id = NULL, match_status = 'unmatched' WHERE job_id IN ({placeholders})", ids)
         cursor = conn.execute(f"DELETE FROM jobs WHERE id IN ({placeholders}) AND deleted_at IS NOT NULL", ids)
         if cursor.rowcount != len(ids):
             raise JobDeletionConflictError("永久删除数量校验失败，事务已回滚")
@@ -925,20 +960,25 @@ def transition_job_status(
     ).fetchone()
     if row is not None:
         validate_job_status_transition(str(row["status"] or ""), str(status), via=via)
-    update_job_status(conn, job_id, status)
-    if status == "interview":
-        conn.execute(
-            "UPDATE jobs SET interview_at = COALESCE(interview_at, CURRENT_TIMESTAMP) WHERE id = ?",
-            (job_id,),
-        )
-        conn.commit()
-    elif status == "closed":
-        conn.execute(
-            "UPDATE jobs SET closed_at = CURRENT_TIMESTAMP, "
-            "closed_reason = COALESCE(NULLIF(?, ''), closed_reason) WHERE id = ?",
-            (str(closed_reason or ""), job_id),
-        )
-        conn.commit()
+    with conn:
+        if status == "interview":
+            conn.execute(
+                "UPDATE jobs SET status = ?, interview_at = COALESCE(interview_at, CURRENT_TIMESTAMP), "
+                "updated_at = CURRENT_TIMESTAMP WHERE id = ? AND deleted_at IS NULL",
+                (status, job_id),
+            )
+        elif status == "closed":
+            conn.execute(
+                "UPDATE jobs SET status = ?, closed_at = CURRENT_TIMESTAMP, "
+                "closed_reason = COALESCE(NULLIF(?, ''), closed_reason), "
+                "updated_at = CURRENT_TIMESTAMP WHERE id = ? AND deleted_at IS NULL",
+                (status, str(closed_reason or ""), job_id),
+            )
+        else:
+            conn.execute(
+                "UPDATE jobs SET status = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND deleted_at IS NULL",
+                (status, job_id),
+            )
 
 
 def record_job_reply(
@@ -956,7 +996,7 @@ def record_job_reply(
     if replied_at:
         conn.execute(
             "UPDATE jobs SET reply_count = COALESCE(reply_count, 0) + 1, "
-            "last_reply_snippet = ?, replied_at = ?, updated_at = CURRENT_TIMESTAMP "
+            "last_reply_snippet = ?, replied_at = COALESCE(replied_at, ?), updated_at = CURRENT_TIMESTAMP "
             "WHERE id = ? AND deleted_at IS NULL",
             (snippet, replied_at, job_id),
         )
@@ -986,37 +1026,34 @@ def upsert_conversation(
     已处置（resolved/dismissed）的会话不再回退为 pending。
     返回会话行 id；新建且命中 UNIQUE 冲突时仍返回现有 id。
     """
-    row = conn.execute(
-        "SELECT id, handle_status FROM conversations WHERE platform = ? AND fingerprint = ?",
-        (str(platform or "boss"), str(fingerprint)),
-    ).fetchone()
+    platform_str = str(platform or "boss")
+    fingerprint_str = str(fingerprint)
+    hr_name_str = str(hr_name or "")
+    company_str = str(company or "")
+    match_status_str = str(match_status)
     snippet = str(snippet or "").strip()[:60]
-    if row is None:
-        cursor = conn.execute(
+    with conn:
+        conn.execute(
             """
             INSERT INTO conversations
                 (platform, fingerprint, hr_name, company, last_message_snippet, job_id, match_status)
             VALUES (?, ?, ?, ?, ?, ?, ?)
+            ON CONFLICT(platform, fingerprint) DO UPDATE SET
+                hr_name = excluded.hr_name,
+                company = excluded.company,
+                last_message_snippet = excluded.last_message_snippet,
+                job_id = COALESCE(excluded.job_id, conversations.job_id),
+                match_status = excluded.match_status,
+                updated_at = CURRENT_TIMESTAMP
+            WHERE conversations.handle_status = 'pending'
             """,
-            (str(platform or "boss"), str(fingerprint), str(hr_name or ""),
-             str(company or ""), snippet, job_id, str(match_status)),
+            (platform_str, fingerprint_str, hr_name_str, company_str, snippet, job_id, match_status_str),
         )
-        conn.commit()
-        return int(cursor.lastrowid)
-    conversation_id = int(row["id"])
-    if str(row["handle_status"] or "pending") == "pending":
-        conn.execute(
-            """
-            UPDATE conversations
-            SET hr_name = ?, company = ?, last_message_snippet = ?,
-                job_id = COALESCE(?, job_id), match_status = ?, updated_at = CURRENT_TIMESTAMP
-            WHERE id = ?
-            """,
-            (str(hr_name or ""), str(company or ""), snippet, job_id,
-             str(match_status), conversation_id),
-        )
-        conn.commit()
-    return conversation_id
+        row = conn.execute(
+            "SELECT id FROM conversations WHERE platform = ? AND fingerprint = ?",
+            (platform_str, fingerprint_str),
+        ).fetchone()
+    return int(row["id"]) if row else None
 
 
 def set_conversation_handle_status(
@@ -1363,6 +1400,9 @@ def _migrate_v2_7(conn: sqlite3.Connection) -> None:
     conn.execute(
         "CREATE INDEX IF NOT EXISTS idx_conversations_handle ON conversations(handle_status, updated_at)"
     )
+    conn.execute(
+        "CREATE INDEX IF NOT EXISTS idx_conversations_company_hr ON conversations(company, hr_name)"
+    )
     conn.commit()
 
 
@@ -1595,20 +1635,33 @@ def get_funnel_stats(conn: sqlite3.Connection, *, today: bool = False) -> dict[s
         SELECT COUNT(*) as cnt FROM jobs
         WHERE {scope}
           AND (
-            status IN ('scored', 'ready', 'approved', 'rejected', 'sent', 'replied', 'resume_sent', 'needs_resume', 'follow_up_sent')
+            status IN (
+                'scored', 'ready', 'approved', 'rejected', 'sent', 'replied',
+                'resume_sent', 'needs_resume', 'follow_up_sent',
+                'interview', 'offer', 'hr_rejected', 'closed'
+            )
             OR (
                 status = 'filtered'
                 AND COALESCE(score_reason, '') != ''
                 AND score_reason NOT LIKE '预筛不通过:%'
-                AND score_reason NOT LIKE 'AI评分失败:%'
-                AND score_reason NOT LIKE 'AI 评分失败:%'
-                AND score_reason NOT LIKE '评分失败:%'
+                AND score_reason NOT LIKE 'AI评分失败%'
+                AND score_reason NOT LIKE 'AI 评分失败%'
+                AND score_reason NOT LIKE '评分失败%'
             )
           )
     """).fetchone()["cnt"]
-    approved = conn.execute(f"SELECT COUNT(*) as cnt FROM jobs WHERE {scope} AND status IN ('approved', 'sent', 'replied', 'resume_sent', 'needs_resume', 'follow_up_sent')").fetchone()["cnt"]
-    sent = conn.execute(f"SELECT COUNT(*) as cnt FROM jobs WHERE {scope} AND status IN ('sent', 'replied', 'resume_sent', 'needs_resume', 'follow_up_sent')").fetchone()["cnt"]
-    replied = conn.execute(f"SELECT COUNT(*) as cnt FROM jobs WHERE {scope} AND status IN ('replied', 'resume_sent', 'needs_resume')").fetchone()["cnt"]
+    approved = conn.execute(
+        f"SELECT COUNT(*) as cnt FROM jobs WHERE {scope} AND status IN "
+        "('approved', 'sent', 'replied', 'resume_sent', 'needs_resume', 'follow_up_sent', 'interview', 'offer', 'hr_rejected', 'closed')"
+    ).fetchone()["cnt"]
+    sent = conn.execute(
+        f"SELECT COUNT(*) as cnt FROM jobs WHERE {scope} AND status IN "
+        "('sent', 'replied', 'resume_sent', 'needs_resume', 'follow_up_sent', 'interview', 'offer', 'hr_rejected', 'closed')"
+    ).fetchone()["cnt"]
+    replied = conn.execute(
+        f"SELECT COUNT(*) as cnt FROM jobs WHERE {scope} AND status IN "
+        "('replied', 'resume_sent', 'needs_resume', 'interview', 'offer', 'hr_rejected', 'closed')"
+    ).fetchone()["cnt"]
     resume_sent = conn.execute(f"SELECT COUNT(*) as cnt FROM jobs WHERE {scope} AND status = 'resume_sent'").fetchone()["cnt"]
     needs_resume = conn.execute(f"SELECT COUNT(*) as cnt FROM jobs WHERE {scope} AND status = 'needs_resume'").fetchone()["cnt"]
     resume_generated = conn.execute(f"SELECT COUNT(*) as cnt FROM jobs WHERE {scope} AND resume_path IS NOT NULL AND TRIM(resume_path) != ''").fetchone()["cnt"]
@@ -1618,16 +1671,17 @@ def get_funnel_stats(conn: sqlite3.Connection, *, today: bool = False) -> dict[s
 
 
 def get_daily_activity(conn: sqlite3.Connection, days: int = 7) -> list[dict]:
-    """Get daily activity for last N days."""
+    """Get daily activity for last N days (local calendar days)."""
+    safe_days = max(1, min(int(days), 365))
     rows = conn.execute("""
-        SELECT date(h.created_at) as day, h.action, COUNT(*) as cnt
+        SELECT date(h.created_at, 'localtime') as day, h.action, COUNT(*) as cnt
         FROM history h
         JOIN jobs j ON h.job_id = j.id
-        WHERE h.created_at >= date('now', ?)
+        WHERE date(h.created_at, 'localtime') >= date('now', 'localtime', ?)
           AND j.deleted_at IS NULL
-        GROUP BY date(h.created_at), h.action
+        GROUP BY date(h.created_at, 'localtime'), h.action
         ORDER BY day DESC
-    """, (f"-{days} days",)).fetchall()
+    """, (f"-{safe_days} days",)).fetchall()
     return [dict(row) for row in rows]
 
 
@@ -1791,15 +1845,29 @@ def backup_database(keep: int = 7, backup_dir: Path | None = None, source: Path 
     import uuid as _uuid
 
     target = target_dir / f"openjob-{stamp}-{_uuid.uuid4().hex[:6]}.db"
+    conn = None
+    dest = None
     try:
-        conn = sqlite3.connect(str(src))
-        dest = sqlite3.connect(str(target))
+        conn = sqlite3.connect(str(src), timeout=15.0)
+        dest = sqlite3.connect(str(target), timeout=15.0)
         conn.backup(dest)
-        dest.close()
-        conn.close()
     except sqlite3.Error:
-        target.unlink(missing_ok=True)
+        if dest is not None:
+            dest.close()
+            dest = None
+        if conn is not None:
+            conn.close()
+            conn = None
+        try:
+            target.unlink(missing_ok=True)
+        except OSError:
+            pass
         return None
+    finally:
+        if dest is not None:
+            dest.close()
+        if conn is not None:
+            conn.close()
     backups = sorted(target_dir.glob("openjob-*.db"))
     for old in backups[:-keep] if len(backups) > keep else []:
         old.unlink(missing_ok=True)
@@ -1812,7 +1880,7 @@ def integrity_check(db_path: Path | None = None) -> tuple[bool, str]:
     if not path.exists():
         return False, "数据库文件不存在"
     try:
-        conn = sqlite3.connect(f"file:{path}?mode=ro", uri=True)
+        conn = sqlite3.connect(_sqlite_readonly_uri(path), uri=True, timeout=15.0)
         try:
             row = conn.execute("PRAGMA quick_check").fetchone()
         finally:
@@ -1824,13 +1892,13 @@ def integrity_check(db_path: Path | None = None) -> tuple[bool, str]:
 
 
 def restore_from_backup(backup_path: Path | str, db_path: Path | None = None) -> bool:
-    """用备份覆盖当前库：先校验备份完整性，再自动备份当前库，最后原子替换。
+    """用备份覆盖当前库：先校验备份完整性，再用 SQLite 在线备份 API 备份现场并恢复。
 
-    恢复失败不破坏现场：校验不通过直接返回 False，不触碰当前数据库。
+    兼容 WAL 模式与 Windows 文件锁：恢复失败不破坏现场，校验不通过直接返回 False。
     """
     import os
-    import shutil
     import sqlite3 as _sqlite3
+    import uuid as _uuid
 
     backup = Path(backup_path)
     target = db_path or DB_PATH
@@ -1838,7 +1906,7 @@ def restore_from_backup(backup_path: Path | str, db_path: Path | None = None) ->
         return False
     # 1) 备份文件完整性校验（坏备份绝不覆盖好库）
     try:
-        probe = _sqlite3.connect(f"file:{backup}?mode=ro", uri=True)
+        probe = _sqlite3.connect(_sqlite_readonly_uri(backup), uri=True, timeout=15.0)
         try:
             check = probe.execute("PRAGMA quick_check").fetchone()
             tables = {row[0] for row in probe.execute("SELECT name FROM sqlite_master WHERE type='table'")}
@@ -1848,44 +1916,74 @@ def restore_from_backup(backup_path: Path | str, db_path: Path | None = None) ->
         return False
     if str(check[0] if check else "") != "ok" or "jobs" not in tables:
         return False
-    # 2) 恢复前自动备份当前库
-    pre_restore = None
+    # 2) 恢复前用 SQLite 在线备份 API 留一份包含 WAL 的完整现场快照
+    pre_restore: Path | None = None
     if target.exists():
         pre_restore = target.with_name(
-            f"openjob-pre-restore-{os.getpid()}.db"
+            f"openjob-{_dt_now_stamp()}-pre{os.getpid() & 0xFFFF:04x}-{_uuid.uuid4().hex[:4]}.db"
         )
+        src_conn = None
+        pre_conn = None
         try:
-            shutil.copy2(target, pre_restore)
-        except OSError:
-            pre_restore.unlink(missing_ok=True) if pre_restore.exists() else None
-            return False
-    # 3) 替换（临时文件同目录原子 rename，失败回滚）
-    try:
-        temp = target.with_suffix(".db.restore")
-        shutil.copy2(backup, temp)
-        if target.exists():
-            target.unlink()
-        temp.replace(target)
-        for suffix in ("-wal", "-shm"):
-            sidecar = Path(str(target) + suffix)
-            sidecar.unlink(missing_ok=True)
-        if pre_restore and pre_restore.exists():
-            # 当前库快照转正式备份命名，保留可回退点
-            keep_name = pre_restore.with_name(
-                f"openjob-{_dt_now_stamp()}-pre{os.getpid() & 0xFFFF:04x}.db"
-            )
-            pre_restore.rename(keep_name)
-        return True
-    except OSError:
-        if pre_restore and pre_restore.exists():
+            src_conn = _sqlite3.connect(str(target), timeout=15.0)
+            pre_conn = _sqlite3.connect(str(pre_restore), timeout=15.0)
+            src_conn.backup(pre_conn)
+        except (_sqlite3.Error, OSError):
+            if pre_conn is not None:
+                pre_conn.close()
+                pre_conn = None
+            if src_conn is not None:
+                src_conn.close()
+                src_conn = None
             try:
-                if target.exists():
-                    target.unlink()
-                shutil.copy2(pre_restore, target)
                 pre_restore.unlink(missing_ok=True)
             except OSError:
                 pass
+            return False
+        finally:
+            if pre_conn is not None:
+                pre_conn.close()
+            if src_conn is not None:
+                src_conn.close()
+    # 3) 使用 SQLite 在线备份 API 原子写入目标库（WAL 安全且无需 unlink 被占用文件）
+    target.parent.mkdir(parents=True, exist_ok=True)
+    bak_conn = None
+    dst_conn = None
+    try:
+        bak_conn = _sqlite3.connect(_sqlite_readonly_uri(backup), uri=True, timeout=15.0)
+        dst_conn = _sqlite3.connect(str(target), timeout=15.0)
+        dst_conn.execute("PRAGMA busy_timeout=15000")
+        bak_conn.backup(dst_conn)
+        dst_conn.commit()
+        return True
+    except (_sqlite3.Error, OSError):
+        if dst_conn is not None:
+            dst_conn.close()
+            dst_conn = None
+        if bak_conn is not None:
+            bak_conn.close()
+            bak_conn = None
+        if pre_restore and pre_restore.exists():
+            rb_src = None
+            rb_dst = None
+            try:
+                rb_src = _sqlite3.connect(_sqlite_readonly_uri(pre_restore), uri=True, timeout=15.0)
+                rb_dst = _sqlite3.connect(str(target), timeout=15.0)
+                rb_src.backup(rb_dst)
+                rb_dst.commit()
+            except (_sqlite3.Error, OSError):
+                pass
+            finally:
+                if rb_dst is not None:
+                    rb_dst.close()
+                if rb_src is not None:
+                    rb_src.close()
         return False
+    finally:
+        if dst_conn is not None:
+            dst_conn.close()
+        if bak_conn is not None:
+            bak_conn.close()
 
 
 def _dt_now_stamp() -> str:
@@ -2008,13 +2106,17 @@ def update_base_resume(
         assignments.append("template_path = ?")
         params.append(template_path)
     if is_default is True:
-        conn.execute("UPDATE base_resumes SET is_default = 0 WHERE is_default = 1")
-        assignments.append("is_default = 1")
-    elif is_default is False:
-        assignments.append("is_default = 0")
-    params.append(base_id)
-    cursor = conn.execute(f"UPDATE base_resumes SET {', '.join(assignments)} WHERE id = ?", params)
-    conn.commit()
+        exists = conn.execute("SELECT 1 FROM base_resumes WHERE id = ?", (base_id,)).fetchone()
+        if exists is None:
+            return False
+    with conn:
+        if is_default is True:
+            conn.execute("UPDATE base_resumes SET is_default = 0 WHERE is_default = 1 AND id != ?", (base_id,))
+            assignments.append("is_default = 1")
+        elif is_default is False:
+            assignments.append("is_default = 0")
+        params.append(base_id)
+        cursor = conn.execute(f"UPDATE base_resumes SET {', '.join(assignments)} WHERE id = ?", params)
     return cursor.rowcount > 0
 
 

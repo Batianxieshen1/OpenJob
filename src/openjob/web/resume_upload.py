@@ -22,6 +22,14 @@ class ResumeUploadError(ValueError):
 	"""An invalid or unsupported resume upload."""
 
 
+_WINDOWS_ILLEGAL_CHARS = re.compile(r'[<>:"|?*]+')
+_WINDOWS_RESERVED_STEMS = {
+	"CON", "PRN", "AUX", "NUL",
+	*(f"COM{i}" for i in range(1, 10)),
+	*(f"LPT{i}" for i in range(1, 10)),
+}
+
+
 def safe_resume_filename(raw_filename: str) -> str:
 	"""Return a filesystem-safe filename while preserving Unicode characters."""
 	if not raw_filename:
@@ -30,6 +38,7 @@ def safe_resume_filename(raw_filename: str) -> str:
 	name = unicodedata.normalize("NFC", str(raw_filename))
 	name = name.replace("\\", "/").rsplit("/", 1)[-1]
 	name = "".join(char for char in name if char >= " " and char != "\x7f")
+	name = _WINDOWS_ILLEGAL_CHARS.sub("_", name)
 	name = name.strip().strip(".")
 	if not name:
 		raise ResumeUploadError("文件名不能为空")
@@ -41,9 +50,14 @@ def safe_resume_filename(raw_filename: str) -> str:
 	stem = name[: -len(Path(name).suffix)].strip().strip(".")
 	if not stem:
 		stem = "resume"
+	if stem.upper() in _WINDOWS_RESERVED_STEMS:
+		stem = f"resume_{stem}"
 
 	# Keep the final name comfortably below common 255-byte filesystem limits.
-	return f"{_truncate_utf8(stem, 200 - len(suffix.encode('utf-8')))}{suffix}"
+	truncated = _truncate_utf8(stem, 200 - len(suffix.encode("utf-8"))).rstrip(" .")
+	if not truncated:
+		truncated = "resume"
+	return f"{truncated}{suffix}"
 
 
 def prepare_resume_content(filename: str, content: bytes) -> tuple[str, bytes]:

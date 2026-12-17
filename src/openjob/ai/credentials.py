@@ -464,6 +464,21 @@ def call_anthropic_text(
                 compatibility_error = exc
                 continue
             raise normalize_ai_error(exc) from exc
+        usage_obj = getattr(response, "usage", None)
+        if usage_obj is not None:
+            try:
+                from openjob.ai.usage import record_usage
+
+                record_usage(
+                    purpose or "unknown",
+                    model,
+                    {
+                        "input_tokens": getattr(usage_obj, "input_tokens", 0) or 0,
+                        "output_tokens": getattr(usage_obj, "output_tokens", 0) or 0,
+                    },
+                )
+            except Exception:
+                pass
         if getattr(response, "stop_reason", None) == "max_tokens":
             output_truncated = True
             continue
@@ -525,7 +540,14 @@ def call_openai_compatible_text(
                 continue
             raise normalize_ai_error(exc, response) from exc
 
-        payload_data = response.json()
+        try:
+            payload_data = response.json()
+        except Exception as exc:
+            raise AIRequestError("request_failed", "AI 接口返回了非 JSON 响应，请检查 Base URL 或网关配置") from exc
+        if isinstance(payload_data, dict) and payload_data.get("error"):
+            err_obj = payload_data["error"]
+            err_msg = err_obj.get("message") if isinstance(err_obj, dict) else str(err_obj)
+            raise normalize_ai_error(RuntimeError(str(err_msg or "AI 接口返回错误")), response)
         if isinstance(payload_data, dict):
             try:
                 from openjob.ai.usage import record_usage

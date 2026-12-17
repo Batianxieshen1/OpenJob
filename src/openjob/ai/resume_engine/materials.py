@@ -116,7 +116,13 @@ def rank_materials(items: list[dict], jd: JdProfile, *, limit: int = 8) -> list[
         if score > 0:
             candidates.append(Candidate(material=item, score=score, reasons=reasons))
 
-    candidates.sort(key=lambda c: (-c.score, -(int(c.material.get("priority") or 3)), items.index(c.material)))
+    def _safe_priority(item: dict) -> int:
+        try:
+            return int(item.get("priority") or 3)
+        except (TypeError, ValueError):
+            return 3
+
+    candidates.sort(key=lambda c: (-c.score, -_safe_priority(c.material), items.index(c.material)))
     return candidates[:limit]
 
 

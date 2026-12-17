@@ -5,7 +5,7 @@
 
 import json
 import os
-from datetime import datetime
+from datetime import datetime, timedelta
 from pathlib import Path
 
 USAGE_FILE = Path("./data/usage.jsonl")
@@ -16,16 +16,20 @@ COST_PER_M_OUTPUT = 2.0
 
 
 def record_usage(purpose: str, model: str, usage: dict, *, usage_file: Path | None = None) -> None:
-    """追加一条用量记录。usage 形如 {"prompt_tokens": int, "completion_tokens": int}。"""
+    """追加一条用量记录。兼容 OpenAI (prompt_tokens/completion_tokens) 与 Anthropic (input_tokens/output_tokens)。"""
     target = usage_file or USAGE_FILE
-    if not isinstance(usage, dict) or not (usage.get("prompt_tokens") or usage.get("completion_tokens")):
+    if not isinstance(usage, dict):
+        return
+    prompt_tokens = int(usage.get("prompt_tokens") or usage.get("input_tokens") or 0)
+    completion_tokens = int(usage.get("completion_tokens") or usage.get("output_tokens") or 0)
+    if not (prompt_tokens or completion_tokens):
         return
     entry = {
         "ts": datetime.now().isoformat(timespec="seconds"),
         "purpose": str(purpose or "unknown"),
         "model": str(model or ""),
-        "prompt_tokens": int(usage.get("prompt_tokens") or 0),
-        "completion_tokens": int(usage.get("completion_tokens") or 0),
+        "prompt_tokens": prompt_tokens,
+        "completion_tokens": completion_tokens,
     }
     try:
         target.parent.mkdir(parents=True, exist_ok=True)
@@ -49,17 +53,23 @@ def summarize_usage(days: int = 7, *, usage_file: Path | None = None) -> dict:
                         continue
         except OSError:
             pass
+    safe_days = max(1, int(days))
+    cutoff_day = (datetime.now().date() - timedelta(days=safe_days - 1)).isoformat()
     daily: dict[str, dict] = {}
     for entry in entries:
+        if not isinstance(entry, dict):
+            continue
         try:
-            day = datetime.fromisoformat(entry["ts"]).strftime("%Y-%m-%d")
-        except (KeyError, ValueError):
+            day = datetime.fromisoformat(str(entry["ts"])).strftime("%Y-%m-%d")
+        except (KeyError, ValueError, TypeError):
+            continue
+        if day < cutoff_day:
             continue
         bucket = daily.setdefault(day, {"prompt_tokens": 0, "completion_tokens": 0, "calls": 0})
-        bucket["prompt_tokens"] += entry.get("prompt_tokens", 0)
-        bucket["completion_tokens"] += entry.get("completion_tokens", 0)
+        bucket["prompt_tokens"] += int(entry.get("prompt_tokens") or 0)
+        bucket["completion_tokens"] += int(entry.get("completion_tokens") or 0)
         bucket["calls"] += 1
-    recent = sorted(daily.items(), reverse=True)[:max(1, days)]
+    recent = sorted(daily.items(), reverse=True)
     days_list = [
         {
             "date": day,

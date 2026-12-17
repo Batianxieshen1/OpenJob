@@ -3,6 +3,7 @@
 from concurrent.futures import FIRST_COMPLETED, Future, ThreadPoolExecutor, wait
 from dataclasses import dataclass
 import json
+from pathlib import Path
 
 from rich.console import Console
 from rich.progress import Progress, SpinnerColumn, TextColumn
@@ -499,17 +500,22 @@ def _request_score(
         elif exc.kind == "output_limit":
             _notify(config, f"{job['company']}｜{job['title']} 正在降低输出 Token 上限后重试评分。")
             try:
-                response = _call_claude(_build_scoring_prompt(job, resume, config), config, 128)
+                configured_tokens = int(ai_cfg.get("scoring_max_tokens", 4096) or 4096)
+            except (TypeError, ValueError):
+                configured_tokens = 4096
+            fallback_tokens = max(768, min(configured_tokens // 2, 2048))
+            try:
+                response = _call_claude(_build_scoring_prompt(job, resume, config), config, fallback_tokens)
             except AIRequestError as retry_exc:
-                if retry_exc.kind == "output_limit":
+                if retry_exc.kind in {"output_limit", "output_truncated"}:
                     return ScoreOutcome(failure_detail="当前模型不接受调整后的输出 Token 设置")
                 return ScoreOutcome(pause_reason=retry_exc.user_message)
         elif exc.kind == "context_limit":
             _notify(config, f"{job['company']}｜{job['title']} 内容较长，正在压缩后重试评分。")
             try:
-                response = _call_claude(_build_scoring_prompt(job, resume, config, compact=True), config, 128)
+                response = _call_claude(_build_scoring_prompt(job, resume, config, compact=True), config, 1024)
             except AIRequestError as retry_exc:
-                if retry_exc.kind == "context_limit":
+                if retry_exc.kind in {"context_limit", "output_truncated"}:
                     return ScoreOutcome(failure_detail="压缩请求后仍超过模型上下文限制")
                 return ScoreOutcome(pause_reason=retry_exc.user_message)
         else:
@@ -576,9 +582,10 @@ def score_jobs(
     job_ids: list[str] | None = None,
     force_rescore: bool = False,
     rescore_filtered: bool = False,
+    db_path: Path | None = None,
 ) -> tuple[int, int]:
     """Score every unscored pending job; previously scored jobs keep their result."""
-    db = get_db()
+    db = get_db(db_path) if db_path is not None else get_db()
     try:
         resume = _load_resume(config)
         if not resume:
@@ -658,11 +665,15 @@ def score_jobs(
                 else:
                     ai_jobs.append(job)
 
+            if stop_event is not None and stop_event.is_set():
+                ai_jobs = []
             executor = ThreadPoolExecutor(max_workers=concurrency, thread_name_prefix="openjob-score")
             futures: dict[Future[ScoreOutcome], dict] = {}
             job_iter = iter(ai_jobs)
 
             def submit_next() -> bool:
+                if stop_event is not None and stop_event.is_set():
+                    return False
                 try:
                     next_job = next(job_iter)
                 except StopIteration:
@@ -688,7 +699,7 @@ def score_jobs(
                         outcome = future.result()
                     except OperationCancelled:
                         interrupted = True
-                        break
+                        continue
                     except Exception as exc:
                         outcome = ScoreOutcome(failure_detail=f"评分任务异常: {type(exc).__name__}")
 
@@ -720,10 +731,12 @@ def score_jobs(
                         _report_progress(config, processed, len(pending_jobs), scored, filtered, failed)
 
                     if outcome.pause_reason:
-                        pause_reason = outcome.pause_reason
+                        if not pause_reason:
+                            pause_reason = outcome.pause_reason
                         interrupted = True
-                        break
-                    submit_next()
+                        continue
+                    if not interrupted:
+                        submit_next()
                 if interrupted:
                     break
 

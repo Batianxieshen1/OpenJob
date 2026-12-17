@@ -98,6 +98,9 @@ class MigrationV29Tests(unittest.TestCase):
                 "source_platform": "boss", "source_job_id": "legacy1",
                 "source_keyword": "旧关键词", "city": "广州", "source_city_code": "101280100",
             })
+            # 模拟 v8 旧库升级到 v9+ 触发迁移回填
+            db.execute("PRAGMA user_version = 8")
+            db.commit()
             db.close()
             db = get_db(db_path)
             try:

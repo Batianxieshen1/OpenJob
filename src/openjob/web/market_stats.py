@@ -20,7 +20,7 @@ SKILL_KEYWORDS = [
 WELFARE_KEYWORDS = [
     "五险一金", "六险一金", "双休", "单休", "大小周", "包吃", "包住", "餐补",
     "房补", "交通补助", "弹性工作", "弹性办公", "年终奖", "带薪年假", "节日福利",
-    "转正", "加班", "免费班車", "下午茶", "期权", "股票",
+    "转正", "加班", "免费班车", "下午茶", "期权", "股票",
 ]
 
 _SALARY_BUCKETS = [
@@ -50,17 +50,25 @@ def _bucket_salary(salary: str) -> str:
 
 
 def _experience_group(experience: str) -> str:
-    text = str(experience or "")
-    if not text.strip():
+    text = str(experience or "").translate(str.maketrans("０１２３４５６７８９", "0123456789")).strip()
+    if not text:
         return "未标注"
-    if any(k in text for k in ("不限", "应届", "在校", "无经验")):
+    if any(k in text for k in ("不限", "应届", "在校", "无经验", "实习")):
         return "经验不限/应届"
-    if re.search(r"[1１]\s*[-–~至]?\s*[3３]?年?", text) and "3" not in text:
-        return "1-3年"
-    if "3" in text and "5" in text:
-        return "3-5年"
-    if "5" in text or "10" in text:
-        return "5年以上"
+    if "以内" in text or "以下" in text:
+        nums = [int(n) for n in re.findall(r"\d+", text)]
+        if nums and nums[0] <= 1:
+            return "1年以内"
+    nums = [int(n) for n in re.findall(r"\d+", text)]
+    if nums:
+        low = nums[0]
+        high = nums[1] if len(nums) >= 2 else low
+        if low >= 5 or high >= 6:
+            return "5年以上"
+        if low >= 3 or high >= 5:
+            return "3-5年"
+        if low >= 1:
+            return "1-3年"
     if "年" in text:
         return "1-3年"
     return "未标注"
@@ -78,7 +86,9 @@ def compute_market_stats(rows: list[dict]) -> dict:
     education = Counter(str(r.get("education") or "未标注") for r in rows)
     experience = Counter(_experience_group(str(r.get("experience") or "")) for r in rows)
     recruitment = Counter(str(r.get("recruitment_type") or "unknown") for r in rows)
-    company = Counter(str(r.get("company") or "") for r in rows)
+    company = Counter(
+        name for r in rows if (name := str(r.get("company") or "").strip())
+    )
 
     jd_texts = [str(r.get("jd") or "") for r in rows]
     skill_freq = Counter()

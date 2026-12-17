@@ -6,6 +6,7 @@ import csv
 from copy import copy
 import io
 import json
+import re
 import sqlite3
 from typing import Any, Iterable
 
@@ -106,6 +107,15 @@ def _filtered_rows(conn: sqlite3.Connection, filters: dict[str, Any] | None = No
 			raise ValueError("source_platform 参数无效")
 		conditions.append("COALESCE(source_platform, 'boss') = ?")
 		params.append(source_platform)
+	source_channel = str(filters.get("source_channel") or "").strip()
+	if source_channel:
+		if source_channel not in {"search", "recommendation"}:
+			raise ValueError("source_channel 参数无效")
+		conditions.append(
+			"(COALESCE(source_channel, 'search') = ? OR id IN "
+			"(SELECT job_id FROM job_source_observations WHERE source_channel = ?))"
+		)
+		params.extend([source_channel, source_channel])
 	recruitment_type = str(filters.get("recruitment_type") or "").strip()
 	if recruitment_type:
 		if recruitment_type not in {"campus", "experienced", "unknown"}:
@@ -203,8 +213,12 @@ def _failure_reason(job: dict[str, Any]) -> str:
 		except (TypeError, json.JSONDecodeError):
 			pass
 	reason = str(job.get("score_reason") or "")
-	if reason.startswith(("AI评分失败:", "AI 评分失败:", "评分失败:")):
-		return reason.split(":", 1)[1].strip()[:240]
+	if reason.startswith(("AI评分失败", "AI 评分失败", "评分失败")):
+		if ":" in reason:
+			return reason.split(":", 1)[1].strip()[:240]
+		if "：" in reason:
+			return reason.split("：", 1)[1].strip()[:240]
+		return reason[:240]
 	return ""
 
 
@@ -255,6 +269,18 @@ def build_csv(rows: list[dict[str, Any]]) -> bytes:
 	return buffer.getvalue().encode("utf-8-sig")
 
 
+_ILLEGAL_XML_CHARS_RE = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f]")
+
+
+def _xlsx_safe(value: Any, *, is_url: bool = False) -> Any:
+	if isinstance(value, (int, float)) and not isinstance(value, bool):
+		return value
+	text = "" if value is None else _ILLEGAL_XML_CHARS_RE.sub("", str(value))
+	if not is_url and text.lstrip().startswith(("=", "+", "-", "@", "\t", "\r")):
+		return "'" + text
+	return text
+
+
 def build_xlsx(rows: list[dict[str, Any]]) -> bytes:
 	try:
 		from openpyxl import Workbook
@@ -268,10 +294,13 @@ def build_xlsx(rows: list[dict[str, Any]]) -> bytes:
 	sheet.append(headers)
 	for cell in sheet[1]:
 		cell.font = Font(bold=True)
+	url_column = next(index for index, (_, key) in enumerate(EXPORT_COLUMNS, start=1) if key == "url")
 	for job in rows:
-		values = _row_values(job)
+		values = [
+			_xlsx_safe(val, is_url=(idx == url_column))
+			for idx, val in enumerate(_row_values(job), start=1)
+		]
 		sheet.append(values)
-		url_column = next(index for index, (_, key) in enumerate(EXPORT_COLUMNS, start=1) if key == "url")
 		cell = sheet.cell(sheet.max_row, url_column)
 		if cell.value:
 			cell.hyperlink = str(cell.value)

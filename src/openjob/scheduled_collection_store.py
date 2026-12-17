@@ -99,7 +99,7 @@ def mark_orphaned_scheduled_runs_interrupted(db_path: Path) -> int:
             UPDATE scheduled_collection_runs
             SET status = 'interrupted', reason = '工作台重启，上一轮计划任务无法确认完成',
                 finished_at = CURRENT_TIMESTAMP, updated_at = CURRENT_TIMESTAMP
-            WHERE status = 'running'
+            WHERE status IN ('claimed', 'running')
             """
         )
         conn.commit()

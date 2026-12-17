@@ -32,12 +32,16 @@ def classify_recruitment_type(title: str = "", experience: str = "", jd: str = "
     5. 其余 → unknown。
     """
     title_text = str(title or "")
+    salary_text = str(salary or "")
     text = " ".join(str(value or "") for value in (title, experience, jd, salary))
     if "实习" in title_text:
         return "campus"
-    if re.search(r"\d+\s*(?:[-–~至]\s*\d+\s*)?元\s*/\s*天", text):
+    if re.search(r"\d+\s*(?:[-–~至]\s*\d+\s*)?元\s*/\s*天", f"{salary_text} {title_text}"):
         return "campus"
-    if re.search(r"\d+(?:\.\d+)?\s*[kK](?!\w)", text) or "千元" in text or re.search(r"\d+(?:\.\d+)?\s*万", text):
+    # 月薪单位只检查 salary 字段（兼容未单独传 salary 时回退到 title/experience），
+    # 避免 JD 正文中的“10万日活 / 5万粉丝”把校招/实习岗误判为社招正式岗。
+    salary_scope = salary_text if salary_text.strip() else f"{title_text} {experience}"
+    if re.search(r"\d+(?:\.\d+)?\s*[kK](?!\w)", salary_scope) or "千元" in salary_scope or re.search(r"\d+(?:\.\d+)?\s*(?:千|万)", salary_scope):
         return "experienced"
     if any(marker in text for marker in ("社招", "社会招聘", "全职", "管培生")):
         return "experienced"

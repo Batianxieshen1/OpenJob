@@ -113,6 +113,12 @@ def collect_preflight_checks(mode: str, config: dict, options: dict | None = Non
 			checks = [_check("collection_options", "采集参数", "error", str(exc), "请在岗位采集窗口修正平台、关键词、城市或目标数量。", "config")]
 		else:
 			checks = _configuration_checks(mode, config, collection_options)
+	elif mode == "full":
+		try:
+			collection_options = normalize_collection_options(config, options)
+		except ValueError:
+			collection_options = None
+		checks = _configuration_checks(mode, config, collection_options or options)
 	else:
 		checks = _configuration_checks(mode, config, options)
 	if mode not in VALID_MODES:
@@ -263,6 +269,17 @@ def check_ai_connection(config: dict, required: bool = True) -> list[dict[str, s
 				severity,
 				"无法连接 AI 接口",
 				"请检查 Base URL、网络或代理设置，然后重新检测。",
+				"config",
+			)
+		]
+	except (ValueError, UnicodeEncodeError):
+		return [
+			_check(
+				"ai_connection",
+				"AI 接口连接",
+				severity,
+				"API Key 或 Base URL 格式无效",
+				"请确认 API Key 与 Base URL 不含中文、空格或换行等非法字符。",
 				"config",
 			)
 		]
@@ -484,19 +501,41 @@ def _configuration_checks(mode: str, config: dict, options: dict | None = None) 
 	ai_required = mode in {"full", "rescore"} or (mode == "collect" and bool(options and options.get("auto_score")))
 	if ai_required:
 		resume_path = config.get("profile", {}).get("resume_path", "")
-		if not resume_path or not Path(str(resume_path)).exists():
+		resume_file = Path(str(resume_path)) if resume_path else None
+		has_file = bool(resume_file and resume_file.is_file())
+		has_base_resume = False
+		if not has_file:
+			try:
+				from openjob.ai.fact_policy import TEMPLATE_RESUME_MARKERS
+				from openjob.db import DB_PATH, get_db
+
+				if DB_PATH.exists():
+					db = get_db(DB_PATH)
+					try:
+						rows = db.execute("SELECT content_md FROM base_resumes").fetchall()
+						has_base_resume = any(
+							bool(str(row["content_md"] or "").strip())
+							and not any(marker in str(row["content_md"] or "") for marker in TEMPLATE_RESUME_MARKERS)
+							for row in rows
+						)
+					finally:
+						db.close()
+			except Exception:
+				has_base_resume = False
+		if not has_file and not has_base_resume:
 			checks.append(
 				_check(
 					"resume",
 					"简历文件",
 					"error",
 					"尚未配置有效简历",
-					"打开“配置 → 个人信息”，上传 .md、.docx 或 .pdf 简历。",
+					"打开“配置 → 个人信息”，上传 .md、.docx 或 .pdf 简历，或上传至少一份多方向底稿。",
 					"config",
 				)
 			)
 		else:
-			checks.append(_check("resume", "简历文件", "pass", "简历文件已就绪", Path(str(resume_path)).name))
+			detail = resume_file.name if (has_file and resume_file) else "已配置多方向简历底稿"
+			checks.append(_check("resume", "简历文件", "pass", "简历文件已就绪", detail))
 
 	if mode in {"full", "collect"}:
 		if options:

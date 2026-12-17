@@ -438,6 +438,8 @@ class WebApiRouteTests(unittest.TestCase):
                     insert_job(db, job)
                     update_job_score(db, job_id, score, "匹配")
                     update_job_status(db, job_id, "ready")
+                db.execute("UPDATE jobs SET created_at = '2026-01-01 00:00:00'")
+                db.commit()
             finally:
                 db.close()
             server.set_base_dir(base_dir)

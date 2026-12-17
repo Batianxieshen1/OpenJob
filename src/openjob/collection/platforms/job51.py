@@ -195,9 +195,9 @@ class Job51Collector:
                 target_id = self.browser.new_tab(initial_url, background=True)
                 if not target_id:
                     return PlatformCollectionResult(self.platform, "failed", "browser_disconnected", "无法打开 51job 搜索页")
-                if self.browser.navigate_action is not None and not self.browser.navigate_action(target_id, search_url):
-                    return PlatformCollectionResult(self.platform, "failed", "browser_disconnected", "51job 搜索页导航失败")
                 try:
+                    if self.browser.navigate_action is not None and not self.browser.navigate_action(target_id, search_url):
+                        return PlatformCollectionResult(self.platform, "failed", "browser_disconnected", "51job 搜索页导航失败")
                     for page in range(1, request.max_pages + 1):
                         if hooks.stop_event is not None and hooks.stop_event.is_set():
                             return PlatformCollectionResult(self.platform, "stopped", "user_stopped", "用户已停止")
@@ -207,7 +207,7 @@ class Job51Collector:
                             if self._wait(hooks, delay):
                                 return PlatformCollectionResult(self.platform, "stopped", "user_stopped", "用户已停止")
                             if self.browser.evaluate(target_id, JS_CLICK_NEXT) is not True:
-                                return PlatformCollectionResult(self.platform, "completed", "search_exhausted", "51job 已到最后一页")
+                                break
                         hooks.on_event(phase="loading_list", keyword=keyword, city=city, page=page)
                         self.browser.wait_for_load(target_id, timeout=15)
                         self.browser.scroll(target_id, y=2200)

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from copy import deepcopy
 from dataclasses import dataclass, field
 from datetime import datetime
 from threading import Event, Lock, Thread, Timer
@@ -64,7 +65,7 @@ class WorkbenchTask:
             "stop_reason": self.stop_reason,
             "stop_requested": self.stop_requested.is_set(),
             "metrics": dict(self.metrics),
-            "progress": dict(self.progress),
+            "progress": deepcopy(self.progress),
         }
 
 
@@ -92,12 +93,63 @@ def wait_for_initial_monitor_cooldown(
 
 
 class WorkbenchTaskRunner:
+    MAX_HISTORY = 50
+
     def __init__(self, executors: dict[str, Executor] | None = None):
         self._executors = executors or {}
         self._tasks: dict[str, WorkbenchTask] = {}
         self._threads: dict[str, Thread] = {}
         self._deadline_timers: dict[str, Timer] = {}
         self._lock = Lock()
+
+    def _prune_finished_locked(self) -> None:
+        if len(self._tasks) <= self.MAX_HISTORY:
+            return
+        finished_ids = [
+            tid for tid, t in self._tasks.items()
+            if t.status in TERMINAL_STATUSES
+        ]
+        excess = len(self._tasks) - self.MAX_HISTORY
+        for tid in finished_ids[:excess]:
+            self._tasks.pop(tid, None)
+            self._threads.pop(tid, None)
+
+    def append_log(self, task: WorkbenchTask, entry: str, *, max_logs: int = 80) -> None:
+        with self._lock:
+            task.logs.append(entry)
+            if len(task.logs) > max_logs:
+                task.logs = task.logs[-max_logs:]
+            task.updated_at = datetime.now().isoformat(timespec="seconds")
+
+    def update_metrics(self, task: WorkbenchTask, values: dict[str, int]) -> None:
+        with self._lock:
+            task.metrics.update(values)
+            task.updated_at = datetime.now().isoformat(timespec="seconds")
+
+    def set_progress(self, task: WorkbenchTask, progress: dict[str, Any]) -> None:
+        with self._lock:
+            task.progress = deepcopy(progress)
+            task.updated_at = datetime.now().isoformat(timespec="seconds")
+
+    def set_stop_reason(self, task: WorkbenchTask, reason: str) -> None:
+        with self._lock:
+            task.stop_reason = reason
+            task.updated_at = datetime.now().isoformat(timespec="seconds")
+
+    def active_task(self) -> WorkbenchTask | None:
+        with self._lock:
+            return self._active_task_locked()
+
+    def snapshot_of(self, task: WorkbenchTask) -> dict:
+        with self._lock:
+            return task.snapshot()
+
+    def find_active_task(self, predicate: Callable[[WorkbenchTask], bool]) -> WorkbenchTask | None:
+        with self._lock:
+            for task in self._tasks.values():
+                if task.status in ACTIVE_STATUSES and predicate(task):
+                    return task
+            return None
 
     def start(self, mode: str, config: dict) -> dict:
         if mode not in MODE_LABELS:
@@ -115,6 +167,7 @@ class WorkbenchTaskRunner:
             if deadline:
                 task.deadline_at = deadline.isoformat(timespec="seconds")
             self._tasks[task.id] = task
+            self._prune_finished_locked()
 
             if deadline and deadline <= datetime.now():
                 task.stop_requested.set()
@@ -174,7 +227,8 @@ class WorkbenchTaskRunner:
             return task.snapshot()
 
     def wait(self, timeout: float | None = None) -> None:
-        threads = list(self._threads.values())
+        with self._lock:
+            threads = list(self._threads.values())
         for thread in threads:
             thread.join(timeout=timeout)
 

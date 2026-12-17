@@ -5,15 +5,17 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>OpenJob — 让合适的岗位，自会登门</title>
 <meta name="description" content="OpenJob：本地优先的求职自动化工作台。采集 → AI 五维评分 → 人工确认 → 安全发送。AI 只建议，你拍板。">
+<meta name="theme-color" id="metaTheme" content="#f5f1e8">
 <script>
-/* 主题防闪烁：先于样式定题。默认夜间，手动选择后记忆 */
+/* 主题防闪烁：先于样式定题，并同步更新浏览器顶栏 theme-color */
 (function () {
   var t = 'light';
   try { if (localStorage.getItem('oj-theme') === 'dark') t = 'dark'; } catch (e) {}
   document.documentElement.setAttribute('data-theme', t);
+  var m = document.getElementById('metaTheme');
+  if (m) m.setAttribute('content', t === 'dark' ? '#1c0f0d' : '#f5f1e8');
 })();
 </script>
-<meta name="theme-color" id="metaTheme" content="#f5f1e8">
 <meta property="og:type" content="website">
 <meta property="og:title" content="OpenJob — 让合适的岗位，自会登门">
 <meta property="og:description" content="本地优先的求职自动化工作台：采集 → AI 五维评分 → 人工确认 → 安全发送。AI 只建议，你拍板。">
@@ -66,7 +68,9 @@
     position: fixed; top: 0; left: 0; right: 0; z-index: 50;
     backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
     background: var(--nav-bg); border-bottom: 1px solid var(--nav-line);
+    transition: transform 240ms var(--ease);
   }
+  nav.hidden { transform: translateY(-100%); }
   .nav-in { max-width: 1120px; margin: 0 auto; padding: 14px 24px; display: flex; align-items: center; justify-content: space-between; }
   .brand { display: flex; align-items: center; gap: 10px; font-weight: 800; letter-spacing: .12em; font-size: 14px; }
   .brand .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--primary); box-shadow: 0 0 12px var(--primary); animation: dotPulse 2.8s ease-in-out infinite; }
@@ -889,7 +893,7 @@ html.no-trans *, html.no-trans *::before, html.no-trans *::after { transition: n
     <div class="hcard hc-term">
       <div class="hc-bar"><i></i><i></i><i></i><span>openjob · terminal</span></div>
       <div class="hc-lines">
-        <div class="tl" data-text="$ openjob collect --daily">$ openjob collect --daily</div>
+        <div class="tl" data-text="$ openjob run">$ openjob run</div>
         <div class="tl ok" data-text="✓ 采集 47 · 去重 12">✓ 采集 47 · 去重 12</div>
         <div class="tl ok" data-text="✓ AI 五维评分完毕">✓ AI 五维评分完毕</div>
         <div class="tl todo" data-text="→ 待你确认 · 3">→ 待你确认 · 3</div>
@@ -898,7 +902,7 @@ html.no-trans *, html.no-trans *::before, html.no-trans *::after { transition: n
     <div class="hcard hc-stats">
       <div class="hc-title">今日看板</div>
       <div class="hc-row"><span>新增岗位</span><b>27</b></div>
-      <div class="hc-row"><span>过线 ≥70</span><b class="hl">2</b></div>
+      <div class="hc-row"><span>过线 ≥71</span><b class="hl">2</b></div>
       <div class="hc-row"><span>待你确认</span><b>3</b></div>
       <div class="hc-note">AI 只建议 · 你拍板</div>
     </div>
@@ -945,7 +949,7 @@ html.no-trans *, html.no-trans *::before, html.no-trans *::after { transition: n
       <div class="fd-head"><span class="no">02</span><h3>评分</h3><span class="tag">产物：五维分数 + 证据 + 缺口</span></div>
       <div class="fd-grid">
         <div class="fd-col"><h4>机器做</h4><p>逐条按五个维度打分并写明理由；命中公司黑名单或 JD 一票否决词直接出局；没有直接证据的技能不虚高（弱迁移封顶）。</p></div>
-        <div class="fd-col"><h4>你做</h4><p>设定<b>过线阈值</b>（默认 70），决定要不要开推荐页采集。</p></div>
+        <div class="fd-col"><h4>你做</h4><p>设定<b>过线阈值</b>（默认 71），决定要不要开推荐页采集。</p></div>
         <div class="fd-col"><h4>留痕</h4><p>每条岗位的分数、证据、缺口与最终判断都留在本地，随时能回看。</p></div>
       </div>
     </div>
@@ -1304,26 +1308,33 @@ safe(function () {
     { rgb: [158, 86, 46], sx: .15, sy: .25, fx: .9, fy: .7, r: .45 },
     { rgb: [134, 50, 38], sx: .5, sy: .15, fx: .7, fy: 1.1, r: .5 },
   ];
+  const headerEl = document.querySelector('header');
   (function render(now) {
+    if (document.hidden || (headerEl && window.scrollY > headerEl.offsetHeight + 160)) {
+      requestAnimationFrame(render);
+      return;
+    }
     const t = now / 1000;
-    ctx.globalCompositeOperation = 'source-over';
-    ctx.fillStyle = '#1c0f0d';
-    ctx.fillRect(0, 0, W, H);
-    ctx.globalCompositeOperation = 'lighter';
-    blobs.forEach(function (b, i) {
-      const x = (b.sx + .14 * Math.sin(t * b.fx + i * 2)) * W;
-      const y = (b.sy + .16 * Math.cos(t * b.fy + i * 1.6)) * H;
-      const r = b.r * (0.92 + .1 * Math.sin(t * 1.2 + i)) * W;
-      const a = .42 + .12 * Math.sin(t * .5 + i * 1.3);
-      const g = ctx.createRadialGradient(x, y, 0, x, y, r);
-      g.addColorStop(0, 'rgba(' + b.rgb.join(',') + ',' + a.toFixed(3) + ')');
-      g.addColorStop(1, 'rgba(0,0,0,0)');
-      ctx.fillStyle = g;
-      ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill();
-    });
+    const light = document.documentElement.getAttribute('data-theme') === 'light';
+    if (!light) {
+      ctx.globalCompositeOperation = 'source-over';
+      ctx.fillStyle = '#1c0f0d';
+      ctx.fillRect(0, 0, W, H);
+      ctx.globalCompositeOperation = 'lighter';
+      blobs.forEach(function (b, i) {
+        const x = (b.sx + .14 * Math.sin(t * b.fx + i * 2)) * W;
+        const y = (b.sy + .16 * Math.cos(t * b.fy + i * 1.6)) * H;
+        const r = b.r * (0.92 + .1 * Math.sin(t * 1.2 + i)) * W;
+        const a = .42 + .12 * Math.sin(t * .5 + i * 1.3);
+        const g = ctx.createRadialGradient(x, y, 0, x, y, r);
+        g.addColorStop(0, 'rgba(' + b.rgb.join(',') + ',' + a.toFixed(3) + ')');
+        g.addColorStop(1, 'rgba(0,0,0,0)');
+        ctx.fillStyle = g;
+        ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill();
+      });
+    }
     /* 朱砂墨尘：上飘 + 正弦摆动 + 闪烁。两层主题共用轨迹，配色各自一套（与工作台 hero 一致） */
     dctx.clearRect(0, 0, DW, DH);
-    const light = document.documentElement.getAttribute('data-theme') === 'light';
     const baseRGB = light ? '196,74,48' : '224,74,50';
     const hotRGB = light ? '222,104,72' : '240,138,110';
     const aBase = light ? .26 : .42;
@@ -1775,8 +1786,8 @@ safe(function () {
     });
     countTo(elTotal, j.total, 700);
     elThr.innerHTML = j.pass
-      ? '过线阈值 70<br><b>过线</b> · 进入确认队列'
-      : '过线阈值 70<br><b>未过线</b> · 不进确认队列';
+      ? '过线阈值 71<br><b>过线</b> · 进入确认队列'
+      : '过线阈值 71<br><b>未过线</b> · 不进确认队列';
     if (j.cap) { elCap.hidden = false; elCap.innerHTML = '<b>封顶规则：</b>' + j.cap; }
     else { elCap.hidden = true; elCap.innerHTML = ''; }
     elGreet.textContent = j.greet || '（未过线，不生成招呼语）';

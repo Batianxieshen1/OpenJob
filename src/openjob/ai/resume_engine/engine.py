@@ -320,6 +320,7 @@ def generate_resume(
             return ResumeResult(ok=True, resume_id=resume_id, content_md=assembled)
         except OperationCancelled:
             update_resume_version(db, resume_id, status="failed", error="用户取消")
+            set_job_resume_pointer(db, job_id, resume_id=resume_id, resume_status="failed")
             raise
         except (AIRequestError, ValueError, RuntimeError) as exc:
             reason = getattr(exc, "user_message", None) or str(exc)
@@ -369,7 +370,13 @@ def export_resume_pdf(resume_id: str, config: dict | None = None, *, fmt: str = 
             "SELECT company, title FROM jobs WHERE id = ?", (record["job_id"],)
         ).fetchone()
         job_label = f"{job['company']}_{job['title']}" if job else "resume"
-        safe_label = "".join(c for c in job_label if c not in r'\/:*?"<>|')[:40]
+        safe_label = "".join(c for c in job_label if c >= " " and c != "\x7f" and c not in r'\/:*?"<>|').strip(" .")[:40]
+        if not safe_label or safe_label.upper() in {
+            "CON", "PRN", "AUX", "NUL",
+            *(f"COM{i}" for i in range(1, 10)),
+            *(f"LPT{i}" for i in range(1, 10)),
+        }:
+            safe_label = f"resume_{safe_label}" if safe_label else "resume"
         output_dir = Path(config.get("profile", {}).get("resume_output_dir", "./data/resumes"))
         output_dir.mkdir(parents=True, exist_ok=True)
         md_path = output_dir / f"{safe_label}_v{record['version']}.md"
@@ -385,40 +392,52 @@ def export_resume_pdf(resume_id: str, config: dict | None = None, *, fmt: str = 
             if candidate and Path(candidate).exists():
                 template_path = Path(candidate)
 
-        docx_out = None
-        if template_path:
-            try:
-                from openjob.ai.resume_engine.template_docx import render_tailored_docx
+        docx_out: Path | None = None
+        pdf_out: Path | None = None
+        md_out: Path | None = None
+        if fmt in {"both", "docx"}:
+            if template_path:
+                try:
+                    from openjob.ai.resume_engine.template_docx import render_tailored_docx
 
-                docx_out = output_dir / f"{safe_label}_v{record['version']}.docx"
-                render_tailored_docx(template_path, content_md, docx_out)
-                console.print("[green]✓ 已按你的原始模板排版生成 Word（只替换文字）[/green]")
-            except Exception as exc:
-                console.print(f"[yellow]模板复刻失败，回退通用排版: {exc}[/yellow]")
-                docx_out = None
-
-        if docx_out is None:
-            if fmt in {"both", "docx"}:
+                    docx_out = output_dir / f"{safe_label}_v{record['version']}.docx"
+                    render_tailored_docx(template_path, content_md, docx_out)
+                    console.print("[green]✓ 已按你的原始模板排版生成 Word（只替换文字）[/green]")
+                except Exception as exc:
+                    console.print(f"[yellow]模板复刻失败，回退通用排版: {exc}[/yellow]")
+                    docx_out = None
+            if docx_out is None:
                 try:
                     from openjob.ai.resume_engine.exporter import md_to_docx
 
                     docx_out = md_to_docx(content_md, output_dir / f"{safe_label}_v{record['version']}.docx")
                 except Exception as exc:
                     console.print(f"[yellow]Word 导出失败: {exc}[/yellow]")
-            rendered = fmt in {"both", "pdf"} and _render_pdf(content_md, pdf_path)
-            if fmt == "md":
-                from openjob.ai.resume_engine.exporter import save_markdown
 
-                md_out = save_markdown(content_md, output_dir / f"{safe_label}_v{record['version']}.md")
-                final_path = md_out
+        if fmt in {"both", "pdf"}:
+            if _render_pdf(content_md, pdf_path):
+                pdf_out = pdf_path
 
-        if docx_out is not None:
-            final_path = docx_out
+        if fmt == "md":
+            from openjob.ai.resume_engine.exporter import save_markdown
+
+            md_out = save_markdown(content_md, md_path)
+
+        if fmt == "pdf":
+            final_path = pdf_out or md_path
+        elif fmt == "md":
+            final_path = md_out or md_path
+        elif fmt == "docx":
+            final_path = docx_out or md_path
+        else:
+            final_path = docx_out or pdf_out or md_path
+
+        stored_pdf = str(pdf_out) if pdf_out else (str(md_out) if md_out else (str(final_path) if str(final_path).endswith((".pdf", ".md")) else None))
         update_resume_version(
             db,
             resume_id,
             status="exported",
-            pdf_path=str(final_path) if str(final_path).endswith(".pdf") or str(final_path).endswith(".md") else None,
+            pdf_path=stored_pdf,
             docx_path=str(docx_out) if docx_out else None,
         )
         set_job_resume_pointer(db, record["job_id"], resume_id=resume_id, resume_status="exported")

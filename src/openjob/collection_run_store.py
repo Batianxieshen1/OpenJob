@@ -92,6 +92,14 @@ def update_collection_run(
     return get_collection_run(db_path, run_id)
 
 
+def _row_to_collection_run(row: sqlite3.Row) -> dict[str, Any]:
+    result = dict(row)
+    result["options"] = _decode(result.pop("options_json", ""), {})
+    result["platform_states"] = _decode(result.pop("platform_states_json", ""), {})
+    result["collected_job_ids"] = _decode(result.pop("collected_job_ids_json", ""), [])
+    return result
+
+
 def get_collection_run(db_path: Path, run_id: str) -> dict[str, Any] | None:
     conn = get_db(db_path)
     try:
@@ -100,11 +108,7 @@ def get_collection_run(db_path: Path, run_id: str) -> dict[str, Any] | None:
         conn.close()
     if not row:
         return None
-    result = dict(row)
-    result["options"] = _decode(result.pop("options_json", ""), {})
-    result["platform_states"] = _decode(result.pop("platform_states_json", ""), {})
-    result["collected_job_ids"] = _decode(result.pop("collected_job_ids_json", ""), [])
-    return result
+    return _row_to_collection_run(row)
 
 
 def list_collection_runs(db_path: Path, limit: int = 20) -> list[dict[str, Any]]:
@@ -112,11 +116,11 @@ def list_collection_runs(db_path: Path, limit: int = 20) -> list[dict[str, Any]]
     conn = get_db(db_path)
     try:
         rows = conn.execute(
-            "SELECT id FROM collection_runs ORDER BY created_at DESC LIMIT ?", (limit,)
+            "SELECT * FROM collection_runs ORDER BY created_at DESC LIMIT ?", (limit,)
         ).fetchall()
     finally:
         conn.close()
-    return [item for row in rows if (item := get_collection_run(db_path, str(row["id"]))) is not None]
+    return [_row_to_collection_run(row) for row in rows]
 
 
 def mark_orphaned_collection_runs_stopped(db_path: Path) -> int:

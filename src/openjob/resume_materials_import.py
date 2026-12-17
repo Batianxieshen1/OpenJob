@@ -112,8 +112,11 @@ CATEGORY_TYPE_MAP = {
 
 def _check_zip_expansion(content: bytes) -> None:
     """检查 ZIP entry 声明的总解压尺寸；超限在解析前拒绝（防 zip 炸弹）。"""
-    with zipfile.ZipFile(io.BytesIO(content)) as archive:
-        total = sum(entry.file_size for entry in archive.infolist())
+    try:
+        with zipfile.ZipFile(io.BytesIO(content)) as archive:
+            total = sum(entry.file_size for entry in archive.infolist())
+    except zipfile.BadZipFile as exc:
+        raise MaterialLibraryError("XLSX 文件不是有效的 ZIP 压缩包或已损坏") from exc
     if total > MAX_XLSX_UNCOMPRESSED_BYTES:
         raise MaterialLibraryError(
             f"XLSX 解压后大小 {total // (1024 * 1024)}MB 超过上限 "
@@ -359,20 +362,22 @@ def _infer_sheet_type(sheet_name: str, mapping: list[dict]):
 
 
 def _norm_date_value(value):
-    """日期单元格/字符串 → YYYY、YYYY-MM 或原值（无法解析时保留原值并警告）。"""
+    """日期单元格/字符串 → YYYY、YYYY-MM 或原值（支持 Excel Date 对象和 YYYY-MM-DD HH:MM:SS 字符串）。"""
     if value is None:
         return ""
-    if hasattr(value, "year"):
+    if hasattr(value, "year") and hasattr(value, "month") and hasattr(value, "day"):
         if value.month == 1 and value.day == 1:
             return str(value.year)
         return f"{value.year}-{str(value.month).zfill(2)}"
     raw = str(value).strip()
     if not raw or raw == "至今":
         return raw
-    m = re.match(r"^(20\d{2})[.\-/年](\d{1,2})[月]?$", raw)
+    m = re.match(r"^((?:19|20)\d{2})[.\-/年](\d{1,2})(?:[.\-/月]\d{1,2}[日]?)?(?:\s+\d{2}:\d{2}(?::\d{2})?)?$", raw)
     if m:
-        return f"{m.group(1)}-{m.group(2).zfill(2)}"
-    if re.match(r"^20\d{2}$", raw):
+        month = int(m.group(2))
+        if 1 <= month <= 12:
+            return f"{m.group(1)}-{str(month).zfill(2)}"
+    if re.match(r"^(?:19|20)\d{2}$", raw):
         return raw
     return raw
 
@@ -564,7 +569,7 @@ def validate_sheet_config(
     if not isinstance(allowed_raw, bool):
         raise ValueError("defaults.resume_allowed 必须是布尔值")
     priority_raw = (defaults or {}).get("priority", 3)
-    if not isinstance(priority_raw, int) or not 1 <= priority_raw <= 5:
+    if isinstance(priority_raw, bool) or not isinstance(priority_raw, int) or not 1 <= priority_raw <= 5:
         raise ValueError("defaults.priority 必须是 1-5 的整数")
 
     return ValidatedSheetConfig(
@@ -715,6 +720,27 @@ def normalize_and_validate_sheet_rows(
                 status = "invalid"
                 issues.append("缺少事实描述")
 
+        for date_field in ("start_date", "end_date"):
+            date_val = item[date_field]
+            if not date_val:
+                continue
+            if date_field == "start_date" and date_val == "至今":
+                status = "invalid"
+                issues.append("start_date 不允许为「至今」")
+            elif date_val != "至今" and not re.fullmatch(r"(?:19|20)\d{2}(?:-(?:0[1-9]|1[0-2]))?", date_val):
+                status = "invalid"
+                issues.append(f"{date_field} 日期格式无效（{date_val[:20]}），应为 YYYY 或 YYYY-MM")
+        if (
+            item["start_date"] and item["end_date"] and item["end_date"] != "至今"
+            and re.fullmatch(r"(?:19|20)\d{2}(?:-(?:0[1-9]|1[0-2]))?", item["start_date"])
+            and re.fullmatch(r"(?:19|20)\d{2}(?:-(?:0[1-9]|1[0-2]))?", item["end_date"])
+        ):
+            s_norm = item["start_date"] if len(item["start_date"]) == 7 else f"{item['start_date']}-01"
+            e_norm = item["end_date"] if len(item["end_date"]) == 7 else f"{item['end_date']}-12"
+            if e_norm < s_norm:
+                status = "invalid"
+                issues.append("end_date 不得早于 start_date")
+
         priority_raw = (mapped.get("priority") or "").strip()
         if priority_raw:
             try:
@@ -810,62 +836,63 @@ def analyze_workbook(content: bytes, *, filename: str, imports_dir: Path | None 
     _check_zip_expansion(content)
 
     wb_ro = load_workbook(io.BytesIO(content), data_only=True, read_only=True)
-    _check_sheet_count(len(wb_ro.worksheets))
+    try:
+        _check_sheet_count(len(wb_ro.worksheets))
 
-    sheets: list[dict] = []
-    session_warnings: list[str] = []
-    total_rows = 0
-    for sheet in wb_ro.worksheets:
-        hidden = sheet.sheet_state != "visible"
-        rows = [list(r) for r in sheet.iter_rows(values_only=True)]
-        if rows:
-            _check_column_limit(len(rows[0]), sheet_name=sheet.title)
-        if hidden:
-            session_warnings.append(f"Sheet「{sheet.title}」为隐藏状态，默认不导入，可在确认页手动包含")
-        header_row = infer_header_row(rows)
-        info = {
-            "name": sheet.title,
-            "hidden": hidden,
-            "header_row": (header_row + 1) if header_row is not None else None,
-            "columns": [],
-            "mapping": [],
-            "preview": [],
-            "row_count": 0,
-            "valid_row_count": 0,
-            "warning_count": 0,
-            # Guide/strategy sheets are reference material, not personal facts.
-            "suggested_include": False if hidden or header_row is None else True,
-        }
-        if header_row is None:
-            info["warning_count"] = 1
-            info["suggested_include"] = False
-            info["warnings"] = ["无法可靠定位表头行；该 Sheet 默认跳过（通常是指南/策略，不是个人事实）"]
+        sheets: list[dict] = []
+        session_warnings: list[str] = []
+        total_rows = 0
+        for sheet in wb_ro.worksheets:
+            hidden = sheet.sheet_state != "visible"
+            rows = [list(r) for r in sheet.iter_rows(values_only=True)]
+            if rows:
+                _check_column_limit(len(rows[0]), sheet_name=sheet.title)
+            if hidden:
+                session_warnings.append(f"Sheet「{sheet.title}」为隐藏状态，默认不导入，可在确认页手动包含")
+            header_row = infer_header_row(rows)
+            info = {
+                "name": sheet.title,
+                "hidden": hidden,
+                "header_row": (header_row + 1) if header_row is not None else None,
+                "columns": [],
+                "mapping": [],
+                "preview": [],
+                "row_count": 0,
+                "valid_row_count": 0,
+                "warning_count": 0,
+                # Guide/strategy sheets are reference material, not personal facts.
+                "suggested_include": False if hidden or header_row is None else True,
+            }
+            if header_row is None:
+                info["warning_count"] = 1
+                info["suggested_include"] = False
+                info["warnings"] = ["无法可靠定位表头行；该 Sheet 默认跳过（通常是指南/策略，不是个人事实）"]
+                sheets.append(info)
+                continue
+            headers = [str(c).strip() if c is not None else "" for c in rows[header_row]]
+            sample_rows = rows[header_row + 1 : header_row + 6]
+            mapping = infer_column_mapping(headers, sample_rows, sheet_name=sheet.title)
+            data_rows = [
+                r for r in rows[header_row + 1 :]
+                if any(c is not None and str(c).strip() for c in (r or []))
+            ]
+            _check_row_limit(len(data_rows), sheet_name=sheet.title)
+            total_rows += len(data_rows)
+            sheet_type, type_source = _infer_sheet_type(sheet.title, mapping)
+            info["columns"] = headers
+            info["mapping"] = mapping
+            info["row_count"] = len(data_rows)
+            info["inferred_type"] = sheet_type
+            info["inferred_type_source"] = type_source
+            preview = []
+            for offset, row in enumerate(data_rows[:5]):
+                mapped = _map_row_values(headers, mapping, row)
+                preview.append({"row": offset + 1, "mapped": mapped})
+            info["preview"] = preview
+            info["valid_row_count"] = len(data_rows)
             sheets.append(info)
-            continue
-        headers = [str(c).strip() if c is not None else "" for c in rows[header_row]]
-        sample_rows = rows[header_row + 1 : header_row + 6]
-        mapping = infer_column_mapping(headers, sample_rows, sheet_name=sheet.title)
-        data_rows = [
-            r for r in rows[header_row + 1 :]
-            if any(c is not None and str(c).strip() for c in (r or []))
-        ]
-        _check_row_limit(len(data_rows), sheet_name=sheet.title)
-        total_rows += len(data_rows)
-        sheet_type, type_source = _infer_sheet_type(sheet.title, mapping)
-        info["columns"] = headers
-        info["mapping"] = mapping
-        info["row_count"] = len(data_rows)
-        info["inferred_type"] = sheet_type
-        info["inferred_type_source"] = type_source
-        preview = []
-        for offset, row in enumerate(data_rows[:5]):
-            mapped = _map_row_values(headers, mapping, row)
-            preview.append({"row": offset + 1, "mapped": mapped})
-        info["preview"] = preview
-        info["valid_row_count"] = len(data_rows)
-        sheets.append(info)
-
-    wb_ro.close()
+    finally:
+        wb_ro.close()
     _check_total_limit(total_rows)
 
     session = ImportSession(
@@ -921,7 +948,12 @@ def normalize_import_rows(source_content: bytes, confirm: dict) -> tuple[list[di
             if row.excluded:
                 warnings.append(f"Sheet「{result.name}」第 {row.excel_row} 行已按你的选择排除")
                 continue
-            items.append(row.material)
+            mat = dict(row.material)
+            mat_id = str(mat.get("id") or "")
+            if mat_id and any(str(existing.get("id") or "") == mat_id for existing in items):
+                warnings.append(f"Sheet「{result.name}」第 {row.excel_row} 行 id「{mat_id}」与前面工作表重复，已跳过")
+                continue
+            items.append(mat)
     warnings.extend(
         f"Sheet「{name}」已忽略 {count} 条模板预留空白行"
         for name, count in blank_rows_by_sheet.items()

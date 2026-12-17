@@ -6,10 +6,13 @@ does not make up missed work, and can only start the existing ``collect`` task.
 
 from __future__ import annotations
 
+import logging
 from datetime import datetime, timedelta
 from pathlib import Path
 from threading import Event, Thread
 from typing import Any, Callable
+
+_LOGGER = logging.getLogger(__name__)
 
 from openjob.collection.orchestrator import SUPPORTED_PLATFORMS, normalize_collection_options, validate_collection_options
 from openjob.scheduled_collection_store import (
@@ -126,7 +129,10 @@ class ScheduledCollectionScheduler:
 
     def _run(self) -> None:
         while not self._stop_event.is_set():
-            self.tick()
+            try:
+                self.tick()
+            except Exception:
+                _LOGGER.exception("定时采集调度轮询发生未捕获异常，将在下一分钟继续重试")
             self._stop_event.wait(60)
 
     def tick(self, *, now: datetime | None = None) -> None:
@@ -151,33 +157,43 @@ class ScheduledCollectionScheduler:
     def _handle_due_slot(self, config: dict[str, Any], schedule: dict[str, Any], now: datetime, day: str, scheduled_time: str) -> None:
         if not claim_scheduled_run(self._db_path_provider(), day, scheduled_time):
             return
-        if schedule["pause_today_date"] == day:
-            self._finish_skip(day, scheduled_time, "今日已暂停")
-            return
-        if schedule["weekdays_only"] and now.weekday() >= 5:
-            self._finish_skip(day, scheduled_time, "仅工作日运行")
-            return
-        active = self._task_runner.status().get("active")
-        if active:
-            self._finish_skip(day, scheduled_time, "已有任务运行，避免抢占 Chrome")
-            return
         try:
-            options = self._build_options(config, schedule)
-        except ValueError as exc:
-            self._finish_skip(day, scheduled_time, str(exc))
-            return
-        messages = self._preflight("collect", config, options)
-        if messages:
-            self._finish_skip(day, scheduled_time, "；".join(messages))
-            return
-        try:
-            task = self._task_runner.start("collect", self._task_config_builder({"_collection_options": options}))
-        except TaskAlreadyRunningError:
-            self._finish_skip(day, scheduled_time, "已有任务运行，避免抢占 Chrome")
-            return
-        task_id = str(task["id"])
-        update_scheduled_run(self._db_path_provider(), day, scheduled_time, status="running", task_id=task_id)
-        Thread(target=self._watch_task, args=(day, scheduled_time, task_id), daemon=True).start()
+            if schedule["pause_today_date"] == day:
+                self._finish_skip(day, scheduled_time, "今日已暂停")
+                return
+            if schedule["weekdays_only"] and now.weekday() >= 5:
+                self._finish_skip(day, scheduled_time, "仅工作日运行")
+                return
+            active = self._task_runner.status().get("active")
+            if active:
+                self._finish_skip(day, scheduled_time, "已有任务运行，避免抢占 Chrome")
+                return
+            try:
+                options = self._build_options(config, schedule)
+            except ValueError as exc:
+                self._finish_skip(day, scheduled_time, str(exc))
+                return
+            messages = self._preflight("collect", config, options)
+            if messages:
+                self._finish_skip(day, scheduled_time, "；".join(messages))
+                return
+            try:
+                task = self._task_runner.start("collect", self._task_config_builder({"_collection_options": options}))
+            except TaskAlreadyRunningError:
+                self._finish_skip(day, scheduled_time, "已有任务运行，避免抢占 Chrome")
+                return
+            task_id = str(task["id"])
+            update_scheduled_run(self._db_path_provider(), day, scheduled_time, status="running", task_id=task_id)
+            Thread(target=self._watch_task, args=(day, scheduled_time, task_id), daemon=True).start()
+        except Exception as exc:
+            _LOGGER.exception("定时采集时段 %s %s 启动异常", day, scheduled_time)
+            try:
+                update_scheduled_run(
+                    self._db_path_provider(), day, scheduled_time,
+                    status="failed", reason=f"定时采集启动异常：{exc}"[:300], finished=True,
+                )
+            except Exception:
+                pass
 
     def _build_options(self, config: dict[str, Any], schedule: dict[str, Any]) -> dict[str, Any]:
         base = normalize_collection_options(config)
@@ -219,38 +235,53 @@ class ScheduledCollectionScheduler:
 
     def _watch_task(self, day: str, scheduled_time: str, task_id: str) -> None:
         while not self._stop_event.wait(1):
-            snapshot = self._task_runner.get(task_id) if hasattr(self._task_runner, "get") else None
-            if not snapshot or snapshot.get("status") in {"running", "stopping"}:
-                continue
-            ids = snapshot.get("progress", {}).get("collected_job_ids", [])
-            job_ids = [str(job_id) for job_id in ids if str(job_id)] if isinstance(ids, list) else []
-            high_score_count = self._count_high_scores(job_ids)
-            status = str(snapshot.get("status") or "failed")
-            reason = str(snapshot.get("error") or snapshot.get("stop_reason") or "")
-            update_scheduled_run(
-                self._db_path_provider(), day, scheduled_time, status=status, reason=reason,
-                new_jobs_count=len(job_ids), high_score_count=high_score_count, finished=True,
-            )
-            if self._notify:
+            try:
+                snapshot = self._task_runner.get(task_id) if hasattr(self._task_runner, "get") else None
+                if not snapshot or snapshot.get("status") in {"running", "stopping"}:
+                    continue
+                ids = snapshot.get("progress", {}).get("collected_job_ids", [])
+                job_ids = [str(job_id) for job_id in ids if str(job_id)] if isinstance(ids, list) else []
+                high_score_count = self._count_high_scores(job_ids)
+                status = str(snapshot.get("status") or "failed")
+                reason = str(snapshot.get("error") or snapshot.get("stop_reason") or "")
+                update_scheduled_run(
+                    self._db_path_provider(), day, scheduled_time, status=status, reason=reason,
+                    new_jobs_count=len(job_ids), high_score_count=high_score_count, finished=True,
+                )
+                if self._notify:
+                    try:
+                        self._notify("定时采集完成", f"新增 {len(job_ids)} 个岗位，高分 {high_score_count} 个", snapshot)
+                    except Exception:
+                        pass
+                return
+            except Exception as exc:
+                _LOGGER.exception("监听定时采集任务 %s 状态失败", task_id)
                 try:
-                    self._notify("定时采集完成", f"新增 {len(job_ids)} 个岗位，高分 {high_score_count} 个", snapshot)
+                    update_scheduled_run(
+                        self._db_path_provider(), day, scheduled_time,
+                        status="failed", reason=f"状态监听异常：{exc}"[:300], finished=True,
+                    )
                 except Exception:
                     pass
-            return
+                return
 
     def _count_high_scores(self, job_ids: list[str]) -> int:
         if not job_ids:
             return 0
         config = self._config_loader()
         threshold = int(config.get("scoring", {}).get("threshold", 71))
-        placeholders = ",".join("?" for _ in job_ids)
         from openjob.db import get_db
         conn = get_db(self._db_path_provider())
+        total = 0
         try:
-            return int(conn.execute(
-                f"SELECT COUNT(*) FROM jobs WHERE id IN ({placeholders}) AND score >= ?",
-                [*job_ids, threshold],
-            ).fetchone()[0])
+            for offset in range(0, len(job_ids), 400):
+                chunk = job_ids[offset:offset + 400]
+                placeholders = ",".join("?" for _ in chunk)
+                total += int(conn.execute(
+                    f"SELECT COUNT(*) FROM jobs WHERE id IN ({placeholders}) AND score >= ?",
+                    [*chunk, threshold],
+                ).fetchone()[0])
+            return total
         finally:
             conn.close()
 

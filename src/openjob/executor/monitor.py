@@ -848,12 +848,9 @@ def _open_conversation(job: dict, config: dict) -> str | None:
                 if _wait_or_stop(config, 2):
                     close_tab(target_id)
                     return None
-                # Verify we're in a chat page
+                # Verify we actually navigated into a chat page (never accept job_detail page)
                 info = get_page_info(target_id)
-                if info and "chat" in (info.get("url") or ""):
-                    return target_id
-                # Sometimes click navigates to chat
-                if info and "zhipin.com" in (info.get("url") or ""):
+                if info and "/web/geek/chat" in (info.get("url") or ""):
                     return target_id
 
             close_tab(target_id)
@@ -893,12 +890,16 @@ def _open_conversation_from_chat_list(job: dict, config: dict) -> str | None:
 
     hr_name = (job.get("hr_name") or "").strip()
     company = (job.get("company") or "").strip()
+    hr_name_js = json.dumps(hr_name, ensure_ascii=False)
+    company_js = json.dumps(company, ensure_ascii=False)
 
     # Build JS that tries: 1) exact hr_name+company match, 2) company-only match
     js_click_chat = f"""
     (async () => {{
         const items = document.querySelectorAll('li[role=listitem]');
         let companyOnlyMatch = null;
+        const hrName = {hr_name_js};
+        const targetComp = {company_js};
 
         for (const item of items) {{
             const nameEl = item.querySelector('.name-text');
@@ -906,9 +907,6 @@ def _open_conversation_from_chat_list(job: dict, config: dict) -> str | None:
             const spans = nameBox ? nameBox.querySelectorAll('span') : [];
             const name = (nameEl ? nameEl.textContent : '').trim();
             const comp = spans.length >= 2 ? spans[1].textContent.trim() : '';
-
-            const hrName = '{hr_name}';
-            const targetComp = '{company}';
 
             // Exact match: HR name + company
             if (hrName && name === hrName && (comp.includes(targetComp) || targetComp.includes(comp))) {{
@@ -1730,79 +1728,87 @@ def _check_follow_ups(config: dict, replied_job_ids: set | None = None) -> int:
 
     interval_hours = follow_up_cfg.get("interval_hours", 48)
 
+    from datetime import timezone as _tz
+
     db = get_db()
-    # 跟进目标：已发送超时无回复 + 发送失败（大概率已在平台沟通过，从聊天列表找回）
-    sent_jobs = get_jobs_by_status(db, "sent") + get_jobs_by_status(db, "error")
+    try:
+        # 仅跟进 BOSS 平台已确认发送且超时无回复的岗位（绝不向未发送的 error 岗位或外链平台发送）
+        sent_jobs = [
+            job for job in get_jobs_by_status(db, "sent")
+            if str(job.get("source_platform") or "boss") == "boss"
+        ]
 
-    if not sent_jobs:
-        db.close()
-        return 0
+        if not sent_jobs:
+            return 0
 
-    cutoff = datetime.now() - timedelta(hours=interval_hours)
-    stale_jobs = []
-    for job in sent_jobs:
-        # Skip any job that already had an HR reply this cycle
-        if replied_job_ids and job["id"] in replied_job_ids:
-            console.print(f"[dim]  跟进跳过（本轮已有HR回复）: {job['company']}[/dim]")
-            continue
-        updated = job.get("updated_at", "")
-        if not updated:
-            continue
-        try:
-            job_time = datetime.fromisoformat(updated.replace("Z", "+00:00")) if "T" in updated else datetime.strptime(updated, "%Y-%m-%d %H:%M:%S")
-        except (ValueError, TypeError):
-            continue
-        if job_time < cutoff:
-            stale_jobs.append(job)
+        cutoff = datetime.now(_tz.utc) - timedelta(hours=interval_hours)
+        stale_jobs = []
+        for job in sent_jobs:
+            # Skip any job that already had an HR reply this cycle
+            if replied_job_ids and job["id"] in replied_job_ids:
+                console.print(f"[dim]  跟进跳过（本轮已有HR回复）: {job['company']}[/dim]")
+                continue
+            updated = str(job.get("updated_at") or "").strip()
+            if not updated:
+                continue
+            try:
+                if "T" in updated:
+                    parsed_time = datetime.fromisoformat(updated.replace("Z", "+00:00"))
+                    job_time = parsed_time.astimezone(_tz.utc) if parsed_time.tzinfo else parsed_time.replace(tzinfo=_tz.utc)
+                else:
+                    job_time = datetime.strptime(updated, "%Y-%m-%d %H:%M:%S").replace(tzinfo=_tz.utc)
+            except (ValueError, TypeError):
+                continue
+            if job_time < cutoff:
+                stale_jobs.append(job)
 
-    if not stale_jobs:
-        db.close()
-        return 0
+        if not stale_jobs:
+            return 0
 
-    console.print(f"\n[cyan]发现 {len(stale_jobs)} 个超过{interval_hours}小时无回复的对话，尝试跟进...[/cyan]")
+        console.print(f"\n[cyan]发现 {len(stale_jobs)} 个超过{interval_hours}小时无回复的对话，尝试跟进...[/cyan]")
 
-    count = 0
-    for job in stale_jobs:
-        if stop_event and stop_event.is_set():
-            break
-        if _has_follow_up_history(db, job["id"]):
-            console.print(f"[dim]  跟进跳过（已记录过跟进）: {job['company']}[/dim]")
-            continue
-
-        try:
-            follow_up_msg = _generate_follow_up(job, config)
-        except OperationCancelled:
-            break
-        if not follow_up_msg:
-            continue
-        if stop_event and stop_event.is_set():
-            break
-
-        target_id = _open_conversation(job, config)
-        if not target_id:
+        count = 0
+        for job in stale_jobs:
             if stop_event and stop_event.is_set():
                 break
-            continue
+            if _has_follow_up_history(db, job["id"]):
+                console.print(f"[dim]  跟进跳过（已记录过跟进）: {job['company']}[/dim]")
+                continue
 
-        if _wait_or_stop(config, 2):
-            close_tab(target_id)
-            break
+            try:
+                follow_up_msg = _generate_follow_up(job, config)
+            except OperationCancelled:
+                break
+            if not follow_up_msg:
+                continue
+            if stop_event and stop_event.is_set():
+                break
 
-        if stop_event and stop_event.is_set():
-            close_tab(target_id)
-            break
-        if _send_message_in_chat(target_id, follow_up_msg):
-            console.print(f"[green]  ✓ 跟进: {job['company']} - {job['title']}[/green]")
-            transition_job_status(db, job["id"], "follow_up_sent")
-            add_history(db, job["id"], "follow_up_sent", follow_up_msg[:100])
-            count += 1
-        else:
-            console.print(f"[yellow]  ! 跟进失败: {job['company']}[/yellow]")
+            target_id = _open_conversation(job, config)
+            if not target_id:
+                if stop_event and stop_event.is_set():
+                    break
+                continue
 
-        close_tab(target_id)
+            try:
+                if _wait_or_stop(config, 2):
+                    break
 
-    db.close()
-    return count
+                if stop_event and stop_event.is_set():
+                    break
+                if _send_message_in_chat(target_id, follow_up_msg):
+                    console.print(f"[green]  ✓ 跟进: {job['company']} - {job['title']}[/green]")
+                    transition_job_status(db, job["id"], "follow_up_sent")
+                    add_history(db, job["id"], "follow_up_sent", follow_up_msg[:100])
+                    count += 1
+                else:
+                    console.print(f"[yellow]  ! 跟进失败: {job['company']}[/yellow]")
+            finally:
+                close_tab(target_id)
+
+        return count
+    finally:
+        db.close()
 
 
 def _generate_follow_up(job: dict, config: dict) -> str | None:
@@ -1927,6 +1933,8 @@ def monitor_and_send_resumes(config: dict) -> dict:
                 summary["skipped"] += 1
             elif action == "auto_replied":
                 summary["replied"] += 1
+            elif action == "reply_pending":
+                summary["reply_pending"] = summary.get("reply_pending", 0) + 1
             elif action == "needs_resume":
                 summary["needs_resume"] += 1
             elif action == "rejected":
