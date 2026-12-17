@@ -31,6 +31,12 @@ async function open(page, route, width) {
 async function capture(browser) {
   fs.mkdirSync(shotDir, { recursive: true });
   const page = await browser.newPage();
+  await page.evaluateOnNewDocument(() => {
+    try {
+      localStorage.setItem('openjob-onboarding-dismissed', '1');
+      localStorage.setItem('openjob-splash-seen', new Date().toLocaleDateString('sv-SE'));
+    } catch {}
+  });
   for (const route of ['/', '/jobs', '/confirm', '/stats', '/monitor', '/config', '/resume']) {
     await page.setViewport({ width: 1280, height: 900 });
     await page.goto(`${baseUrl}${route}?theme=light`, { waitUntil: 'networkidle2', timeout: 30000 });
@@ -50,6 +56,12 @@ async function capture(browser) {
   try {
   fs.mkdirSync(shotDir, { recursive: true });
   const page = await browser.newPage();
+  await page.evaluateOnNewDocument(() => {
+    try {
+      localStorage.setItem('openjob-onboarding-dismissed', '1');
+      localStorage.setItem('openjob-splash-seen', new Date().toLocaleDateString('sv-SE'));
+    } catch {}
+  });
   const results = [];
 
   for (const width of [360, 390, 430, 768, 1280]) {
@@ -77,11 +89,13 @@ async function capture(browser) {
   });
   await new Promise(r => setTimeout(r, 800));
   const dialogText = await page.evaluate(() => {
-    const dialog = document.querySelector('dialog[open], [role="dialog"]');
+    const dialog = document.querySelector('dialog[open][aria-label="岗位采集"]')
+      || Array.from(document.querySelectorAll('dialog[open], [role="dialog"]')).find(d => (d.innerText || '').includes('搜索流'));
     return dialog ? dialog.innerText : '';
   });
   const recChecked = await page.evaluate(() => {
-    const dialog = document.querySelector('dialog[open], [role="dialog"]');
+    const dialog = document.querySelector('dialog[open][aria-label="岗位采集"]')
+      || Array.from(document.querySelectorAll('dialog[open], [role="dialog"]')).find(d => (d.innerText || '').includes('搜索流'));
     if (!dialog) return null;
     const labels = Array.from(dialog.querySelectorAll('label'));
     const recLabel = labels.find(l => /推荐页/.test(l.innerText || ''));
@@ -93,7 +107,8 @@ async function capture(browser) {
   results.push({ test: 'recommend-search-default-on', ok: dialogText.includes('搜索流') });
   // E2：勾选推荐页后出现安全提示与参数
   await page.evaluate(() => {
-    const dialog = document.querySelector('dialog[open], [role="dialog"]');
+    const dialog = document.querySelector('dialog[open][aria-label="岗位采集"]')
+      || Array.from(document.querySelectorAll('dialog[open], [role="dialog"]')).find(d => (d.innerText || '').includes('搜索流'));
     if (!dialog) return;
     const labels = Array.from(dialog.querySelectorAll('label'));
     const recLabel = labels.find(l => /推荐页/.test(l.innerText || ''));
@@ -102,7 +117,8 @@ async function capture(browser) {
   });
   await new Promise(r => setTimeout(r, 500));
   const dialogAfterRec = await page.evaluate(() => {
-    const dialog = document.querySelector('dialog[open], [role="dialog"]');
+    const dialog = document.querySelector('dialog[open][aria-label="岗位采集"]')
+      || Array.from(document.querySelectorAll('dialog[open], [role="dialog"]')).find(d => (d.innerText || '').includes('搜索流'));
     return dialog ? dialog.innerText : '';
   });
   results.push({ test: 'recommend-copy-no-auto-send', ok: dialogAfterRec.includes('不会自动发送招呼语、简历或回复') });
@@ -111,7 +127,8 @@ async function capture(browser) {
   results.push({ test: 'recommend-duplicate-note', ok: dialogAfterRec.includes('重复岗位不会占用') });
   // E3：只推荐页说明
   const searchUnchecked = await page.evaluate(() => {
-    const dialog = document.querySelector('dialog[open], [role="dialog"]');
+    const dialog = document.querySelector('dialog[open][aria-label="岗位采集"]')
+      || Array.from(document.querySelectorAll('dialog[open], [role="dialog"]')).find(d => (d.innerText || '').includes('搜索流'));
     if (!dialog) return false;
     const labels = Array.from(dialog.querySelectorAll('label'));
     const searchLabel = labels.find(l => /搜索流/.test(l.innerText || ''));
@@ -121,7 +138,8 @@ async function capture(browser) {
   });
   await new Promise(r => setTimeout(r, 400));
   const dialogRecOnly = await page.evaluate(() => {
-    const dialog = document.querySelector('dialog[open], [role="dialog"]');
+    const dialog = document.querySelector('dialog[open][aria-label="岗位采集"]')
+      || Array.from(document.querySelectorAll('dialog[open], [role="dialog"]')).find(d => (d.innerText || '').includes('推荐页'));
     return dialog ? dialog.innerText : '';
   });
   results.push({ test: 'recommend-only-hint', ok: searchUnchecked && dialogRecOnly.includes('推荐页') });

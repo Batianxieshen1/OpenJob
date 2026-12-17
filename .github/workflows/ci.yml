@@ -63,6 +63,10 @@ jobs:
         working-directory: src/openjob/web/frontend
         run: npm ci
 
+      - name: Run frontend unit tests
+        working-directory: src/openjob/web/frontend
+        run: npm test
+
       - name: Build frontend
         working-directory: src/openjob/web/frontend
         run: npm run build
