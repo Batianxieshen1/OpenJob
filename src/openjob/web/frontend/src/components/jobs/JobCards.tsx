@@ -433,16 +433,23 @@ export function JobActionCard({
   selected,
   focused = false,
   onToggle,
+  onFocus,
   onDetail,
   onReject,
   flipId,
-}: JobActionCardProps & { flipId?: string; focused?: boolean }) {
+}: JobActionCardProps & { flipId?: string; focused?: boolean; onFocus?: () => void }) {
   const days = waitingDays(job)
   const overdue = days > 7
   return (
     <div
       data-flip-id={flipId}
       data-focused={focused || undefined}
+      onClick={e => {
+        if (!onFocus) return
+        const target = e.target as HTMLElement
+        if (target.closest('button, input, a, label')) return
+        onFocus()
+      }}
       onPointerMove={event => {
         const rect = event.currentTarget.getBoundingClientRect()
         event.currentTarget.style.setProperty('--mx', `${((event.clientX - rect.left) / rect.width) * 100}%`)

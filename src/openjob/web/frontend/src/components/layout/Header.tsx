@@ -1,6 +1,6 @@
 import { useLayoutEffect, useRef } from 'react'
 import { NavLink, useLocation } from 'react-router-dom'
-import { Moon, Sun, HelpCircle } from 'lucide-react'
+import { Moon, Sun, HelpCircle, Search } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { cn } from '@/lib/utils'
 
@@ -149,6 +149,12 @@ export function Header() {
   }, [])
 
   const toggleTheme = () => setTheme(prev => (prev === 'dark' ? 'light' : 'dark'))
+
+  useEffect(() => {
+    const onExternalToggle = () => setTheme(prev => (prev === 'dark' ? 'light' : 'dark'))
+    window.addEventListener('openjob-toggle-theme', onExternalToggle)
+    return () => window.removeEventListener('openjob-toggle-theme', onExternalToggle)
+  }, [])
   const inWindow = withinSendWindows(now, sendWindows)
   const windowLabel = sendWindows.length ? sendWindows.join(' / ') : '全天不限'
 
@@ -202,6 +208,19 @@ export function Header() {
       </div>
 
       <div className="flex shrink-0 items-center gap-2.5 text-xs text-muted">
+        <button
+          type="button"
+          onClick={() => window.dispatchEvent(new Event('openjob-open-command-palette'))}
+          aria-label="打开快捷指令面板"
+          title="快捷指令与搜索（Ctrl+K）"
+          className="inline-flex h-9 items-center gap-2 rounded-full border border-card-border bg-card px-3 text-xs text-muted transition-soft hover:-translate-y-px hover:border-primary/40 hover:text-foreground active:scale-95"
+        >
+          <Search className="h-3.5 w-3.5 text-primary" />
+          <span className="hidden xl:inline">搜索或跳转…</span>
+          <kbd className="hidden rounded border border-card-border bg-surface-hover px-1.5 py-0.5 font-mono text-[10px] text-muted-3 md:inline-block">
+            Ctrl K
+          </kbd>
+        </button>
         <div
           className="hidden h-4 items-center gap-1.5 md:flex"
           title={serviceOnline ? '本地服务运行正常' : '本地服务连接异常，请确认 openjob web 正在运行'}

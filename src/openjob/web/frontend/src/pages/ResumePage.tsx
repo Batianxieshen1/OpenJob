@@ -6,7 +6,9 @@ import { EmptyState } from '@/components/ui/EmptyState'
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog'
 import { useToast } from '@/components/ui/ToastProvider'
 import { extractApiError } from '@/lib/api'
-import { CheckCircle2, FileText, History } from 'lucide-react'
+import { CheckCircle2, CheckCheck, FileText, History, RotateCcw } from 'lucide-react'
+import { computeLengthBudget, computeTextDiff } from '@/lib/textDiff'
+import { cn } from '@/lib/utils'
 
 interface JobLite {
   id: string
@@ -111,6 +113,7 @@ export default function ResumePage() {
   const [markingSent, setMarkingSent] = useState(false)
   const [confirmRegenOpen, setConfirmRegenOpen] = useState(false)
   const [baseName, setBaseName] = useState('')
+  const [diffViewMode, setDiffViewMode] = useState<'inline' | 'stacked'>('inline')
 
   const requestedJob = searchParams.get('job')
 
@@ -287,6 +290,11 @@ export default function ResumePage() {
     setDiff(prev => prev.map((b, i) => (i === index ? { ...b, adopted: !b.adopted } : b)))
   }
 
+  const setAllAdopted = (adopted: boolean) => {
+    if (isSentVersion || !diff.length) return
+    setDiff(prev => prev.map(b => ({ ...b, adopted })))
+  }
+
   const saveDiff = async () => {
     if (!detail || isSentVersion) return
     setSaving(true)
@@ -370,6 +378,15 @@ export default function ResumePage() {
   }, [detail])
 
   const hasDirtyDiff = detail?.diff_json ? JSON.stringify(diff) !== detail.diff_json : false
+  const diffStats = useMemo(() => {
+    const adoptedCount = diff.filter(b => b.adopted).length
+    let netDelta = 0
+    for (const b of diff) {
+      if (!b.adopted) continue
+      netDelta += computeLengthBudget(b.before, b.after).delta
+    }
+    return { adoptedCount, total: diff.length, netDelta }
+  }, [diff])
 
   return (
     <div className="rise-in mx-auto max-w-[1440px] space-y-4">
@@ -536,76 +553,225 @@ export default function ResumePage() {
                 return null
               }
             })()}
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <h2 className="text-sm font-bold">修改对照（{diff.length} 处）</h2>
-              <div className="flex flex-wrap items-center gap-2">
-                {!isSentVersion && (
-                  <Button variant="secondary" onClick={saveDiff} disabled={!hasDirtyDiff || saving}>
-                    {saving ? '保存中…' : hasDirtyDiff ? '保存审阅' : '已保存'}
-                  </Button>
-                )}
-                {currentVersionStatus === 'review' && (
-                  <>
-                    <Button onClick={() => exportFile('docx')} disabled={exporting !== null}>
-                      {exporting === 'docx' ? '导出中…' : '导出 Word'}
+            <div className="space-y-2 rounded-card border border-card-border bg-card p-3.5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex flex-wrap items-center gap-2">
+                  <h2 className="text-sm font-bold">修改对照（{diff.length} 处）</h2>
+                  {diff.length > 0 && (
+                    <>
+                      <span className="rounded-full bg-accent-soft px-2 py-0.5 text-[11px] font-semibold tabular-nums text-primary">
+                        已采纳 {diffStats.adoptedCount}/{diffStats.total}
+                      </span>
+                      <span
+                        className={cn(
+                          'rounded-full border px-2 py-0.5 text-[11px] font-medium tabular-nums',
+                          diffStats.netDelta > 45
+                            ? 'border-warning/40 bg-warning/10 text-warning'
+                            : 'border-card-border bg-surface-hover text-muted',
+                        )}
+                        title="所有已采纳修改块的净字数变化，用于控制一页式简历版式"
+                      >
+                        净字数 {diffStats.netDelta > 0 ? `+${diffStats.netDelta}` : diffStats.netDelta}
+                      </span>
+                    </>
+                  )}
+                </div>
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {!isSentVersion && (
+                    <Button size="sm" variant="secondary" onClick={saveDiff} disabled={!hasDirtyDiff || saving}>
+                      {saving ? '保存中…' : hasDirtyDiff ? '保存审阅' : '已保存'}
                     </Button>
-                    <Button variant="secondary" onClick={() => exportFile('pdf')} disabled={exporting !== null}>
-                      {exporting === 'pdf' ? '导出中…' : '导出 PDF'}
-                    </Button>
-                  </>
-                )}
-                {currentVersionStatus === 'exported' && (
-                  <>
-                    {!detail.pdf_path && (
-                      <Button variant="secondary" onClick={() => exportFile('pdf')} disabled={exporting !== null}>
-                        {exporting === 'pdf' ? '导出中…' : '补导 PDF'}
+                  )}
+                  {currentVersionStatus === 'review' && (
+                    <>
+                      <Button size="sm" onClick={() => exportFile('docx')} disabled={exporting !== null}>
+                        {exporting === 'docx' ? '导出中…' : '导出 Word'}
                       </Button>
-                    )}
-                    <Button onClick={markSent} disabled={markingSent}>
-                      {markingSent ? '标记中…' : '标记已发送'}
-                    </Button>
-                  </>
-                )}
-                {isSentVersion && (
-                  <span className="rounded-full bg-success/10 px-2.5 py-1 text-xs font-semibold text-success">已发送</span>
-                )}
+                      <Button size="sm" variant="secondary" onClick={() => exportFile('pdf')} disabled={exporting !== null}>
+                        {exporting === 'pdf' ? '导出中…' : '导出 PDF'}
+                      </Button>
+                    </>
+                  )}
+                  {currentVersionStatus === 'exported' && (
+                    <>
+                      {!detail.pdf_path && (
+                        <Button size="sm" variant="secondary" onClick={() => exportFile('pdf')} disabled={exporting !== null}>
+                          {exporting === 'pdf' ? '导出中…' : '补导 PDF'}
+                        </Button>
+                      )}
+                      <Button size="sm" onClick={markSent} disabled={markingSent}>
+                        {markingSent ? '标记中…' : '标记已发送'}
+                      </Button>
+                    </>
+                  )}
+                  {isSentVersion && (
+                    <span className="rounded-full bg-success/10 px-2.5 py-1 text-xs font-semibold text-success">已发送</span>
+                  )}
+                </div>
               </div>
+              {diff.length > 0 && (
+                <div className="flex flex-wrap items-center justify-between gap-2 border-t border-card-border pt-2 text-[11px]">
+                  <div className="inline-flex items-center gap-0.5 rounded-full border border-card-border bg-surface-hover p-0.5">
+                    <button
+                      type="button"
+                      onClick={() => setDiffViewMode('inline')}
+                      className={cn(
+                        'rounded-full px-2.5 py-0.5 font-medium transition-soft',
+                        diffViewMode === 'inline' ? 'bg-card text-foreground shadow-sm' : 'text-muted hover:text-foreground',
+                      )}
+                    >
+                      行内增删高亮
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setDiffViewMode('stacked')}
+                      className={cn(
+                        'rounded-full px-2.5 py-0.5 font-medium transition-soft',
+                        diffViewMode === 'stacked' ? 'bg-card text-foreground shadow-sm' : 'text-muted hover:text-foreground',
+                      )}
+                    >
+                      上下对照
+                    </button>
+                  </div>
+                  {!isSentVersion && (
+                    <div className="flex items-center gap-1.5">
+                      <button
+                        type="button"
+                        disabled={diffStats.adoptedCount === diffStats.total}
+                        onClick={() => setAllAdopted(true)}
+                        className="inline-flex items-center gap-1 rounded-control border border-card-border bg-surface-hover px-2 py-1 font-medium text-muted transition-soft hover:border-primary/40 hover:text-primary disabled:opacity-40"
+                      >
+                        <CheckCheck className="h-3 w-3" />
+                        全部采纳
+                      </button>
+                      <button
+                        type="button"
+                        disabled={diffStats.adoptedCount === 0}
+                        onClick={() => setAllAdopted(false)}
+                        className="inline-flex items-center gap-1 rounded-control border border-card-border bg-surface-hover px-2 py-1 font-medium text-muted transition-soft hover:text-foreground disabled:opacity-40"
+                      >
+                        <RotateCcw className="h-3 w-3" />
+                        全部撤销
+                      </button>
+                    </div>
+                  )}
+                </div>
+              )}
             </div>
             {diff.length === 0 && (
               <EmptyState size="sm" icon={CheckCircle2} title="没有待审阅的修改块" />
             )}
-            {diff.map((block, index) => (
-              <div
-                key={`${block.section}-${index}`}
-                className={`rounded-card border p-3 text-xs transition-soft ${
-                  block.adopted ? 'border-primary/30 bg-accent-soft' : 'border-card-border bg-card'
-                }`}
-              >
-                <div className="flex items-center justify-between gap-2">
-                  <span className="font-medium">{block.section}</span>
-                  <label className={`flex items-center gap-1.5 text-muted ${isSentVersion ? 'cursor-not-allowed opacity-70' : 'cursor-pointer'}`}>
-                    <input
-                      type="checkbox"
-                      checked={block.adopted}
-                      disabled={isSentVersion}
-                      onChange={() => toggleBlock(index)}
-                      aria-label={`采纳或撤销修改块：${block.section}`}
-                      className="accent-primary"
+            {diff.map((block, index) => {
+              const budget = computeLengthBudget(block.before, block.after)
+              const segments = diffViewMode === 'inline' ? computeTextDiff(block.before, block.after) : []
+              const budgetRatio = budget.beforeLen > 0
+                ? Math.min(100, Math.round((budget.afterLen / Math.max(budget.beforeLen, 1)) * 65))
+                : 65
+              return (
+                <div
+                  key={`${block.section}-${index}`}
+                  className={cn(
+                    'rounded-card border p-3.5 text-xs transition-soft',
+                    block.adopted ? 'border-primary/30 bg-card shadow-sm' : 'border-card-border bg-surface-hover/65 opacity-85',
+                  )}
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex min-w-0 flex-wrap items-center gap-2">
+                      <span className="font-semibold text-foreground">{block.section}</span>
+                      <span
+                        className={cn(
+                          'rounded-full px-2 py-0.5 text-[10px] font-medium tabular-nums',
+                          budget.tone === 'overflow'
+                            ? 'bg-danger/10 text-danger'
+                            : budget.tone === 'caution'
+                              ? 'bg-warning/15 text-warning'
+                              : 'bg-success/10 text-success',
+                        )}
+                      >
+                        {budget.beforeLen}→{budget.afterLen} 字 · {budget.label}
+                      </span>
+                    </div>
+                    <label className={`flex shrink-0 items-center gap-1.5 text-muted ${isSentVersion ? 'cursor-not-allowed opacity-70' : 'cursor-pointer'}`}>
+                      <input
+                        type="checkbox"
+                        checked={block.adopted}
+                        disabled={isSentVersion}
+                        onChange={() => toggleBlock(index)}
+                        aria-label={`采纳或撤销修改块：${block.section}`}
+                        className="accent-primary"
+                      />
+                      <span className={block.adopted ? 'font-semibold text-primary' : 'text-muted'}>
+                        {block.adopted ? '已采纳' : '已撤销（保留原稿）'}
+                      </span>
+                    </label>
+                  </div>
+
+                  {/* 字数预算微条 */}
+                  <div className="mt-2 h-1 w-full overflow-hidden rounded-full bg-surface-hover" aria-hidden>
+                    <div
+                      className={cn(
+                        'h-full rounded-full transition-all',
+                        budget.tone === 'overflow'
+                          ? 'bg-danger'
+                          : budget.tone === 'caution'
+                            ? 'bg-warning'
+                            : 'bg-success/80',
+                      )}
+                      style={{ width: `${budgetRatio}%` }}
                     />
-                    {block.adopted ? '已采纳' : '已撤销'}
-                  </label>
+                  </div>
+
+                  {diffViewMode === 'inline' ? (
+                    <div className="mt-2.5 rounded-xl border border-card-border bg-surface-hover/70 p-2.5 text-[12px] leading-6 whitespace-pre-wrap">
+                      {!block.adopted ? (
+                        <span className="text-muted">{block.before}</span>
+                      ) : (
+                        segments.map((seg, segIdx) => {
+                          if (seg.type === 'del') {
+                            return (
+                              <del
+                                key={segIdx}
+                                className="mx-0.5 rounded bg-danger/12 px-1 py-0.5 text-danger/90 line-through decoration-danger/70"
+                              >
+                                {seg.text}
+                              </del>
+                            )
+                          }
+                          if (seg.type === 'add') {
+                            return (
+                              <ins
+                                key={segIdx}
+                                className="mx-0.5 rounded bg-success/15 px-1 py-0.5 font-medium text-foreground no-underline ring-1 ring-inset ring-success/30"
+                              >
+                                {seg.text}
+                              </ins>
+                            )
+                          }
+                          return <span key={segIdx} className="text-foreground/90">{seg.text}</span>
+                        })
+                      )}
+                    </div>
+                  ) : (
+                    <>
+                      <p className="mt-2.5 rounded-control border border-danger/20 bg-danger/5 p-2 leading-5 text-muted line-through decoration-danger/60">
+                        {block.before}
+                      </p>
+                      <p className="mt-1.5 rounded-control border border-success/25 bg-success/5 p-2 whitespace-pre-wrap leading-5 text-foreground">
+                        {block.after}
+                      </p>
+                    </>
+                  )}
+
+                  <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px]">
+                    <span className="font-medium text-primary">来源素材：{block.material_ids?.join('、') || '无'}</span>
+                    <span className="text-muted">理由：{block.reason}</span>
+                  </div>
+                  {block.risk && (
+                    <p className="mt-1.5 rounded-control bg-warning/10 px-2.5 py-1 text-warning">待核实：{block.risk}</p>
+                  )}
                 </div>
-                <p className="mt-2 rounded-control bg-card p-2 leading-5 text-muted line-through decoration-danger/50">
-                  {block.before}
-                </p>
-                <p className="mt-1 whitespace-pre-wrap leading-5">{block.after}</p>
-                <p className="mt-1 text-[11px] text-primary">来源素材：{block.material_ids?.join("、") || "无"}</p>
-                <p className="mt-1.5 text-muted">理由：{block.reason}</p>
-                {block.risk && (
-                  <p className="mt-1 rounded-control bg-warning/10 px-2 py-1 text-warning">待核实：{block.risk}</p>
-                )}
-              </div>
-            ))}
+              )
+            })}
           </div>
 
           {/* 右：实时预览 */}
@@ -627,6 +793,11 @@ export default function ResumePage() {
               </span>
             </CardHeader>
             <CardContent>
+              {hasDirtyDiff && (
+                <div className="mb-2.5 rounded-control border border-warning/35 bg-warning/10 px-2.5 py-1.5 text-[11px] text-warning">
+                  有未保存的采纳/撤销更改，点击「保存审阅」后预览将重新合成。
+                </div>
+              )}
               <pre className="max-h-[70vh] overflow-y-auto whitespace-pre-wrap rounded-control bg-surface-hover p-3 text-xs leading-5">
                 {detail.content_md || '（无内容）'}
               </pre>

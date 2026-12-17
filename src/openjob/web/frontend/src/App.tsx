@@ -3,6 +3,8 @@ import { BrowserRouter, Routes, Route, Navigate, useLocation } from 'react-route
 import { Sidebar } from './components/layout/Sidebar'
 import { Header } from './components/layout/Header'
 import { BottomNav } from './components/layout/BottomNav'
+import { CommandPalette } from './components/layout/CommandPalette'
+import { GlobalTaskDock } from './components/layout/GlobalTaskDock'
 import { SplashScreen } from './components/SplashScreen'
 import { OnboardingWizard } from './components/onboarding/OnboardingWizard'
 import { ToastProvider } from './components/ui/ToastProvider'
@@ -194,6 +196,8 @@ export default function App() {
           </div>
         </div>
         <BottomNav />
+        <CommandPalette />
+        <GlobalTaskDock />
       </BrowserRouter>
     </ToastProvider>
   )

@@ -1,7 +1,7 @@
 import { useFlip } from "@/hooks/useFlip"
 import { AnimatedNumber } from "@/components/ui/AnimatedNumber"
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { ChevronDown, Eye, Filter, Inbox, Keyboard, Search, Send, XCircle } from 'lucide-react'
+import { ChevronDown, Columns2, Eye, Filter, Inbox, Keyboard, LayoutGrid, Search, Send, XCircle } from 'lucide-react'
 import { useDashboard, type Job } from '@/hooks/useDashboard'
 import { useDebouncedValue, EMPTY_JOB_FILTERS, hasActiveJobFilters, hasInvalidSalaryRange, filterJobs, type JobFilters } from '@/lib/jobFilters'
 import { Button } from '@/components/ui/button'
@@ -11,6 +11,7 @@ import { useToast } from '@/components/ui/ToastProvider'
 import { extractApiError } from '@/lib/api'
 import { JobFilterBar } from '@/components/jobs/JobFilterBar'
 import { JobActionCard, JobDetailModal, waitingDays } from '@/components/jobs/JobCards'
+import { JobPreviewPane } from '@/components/jobs/JobPreviewPane'
 import { Notice } from "@/components/ui/Notice"
 import { EmptyState } from '@/components/ui/EmptyState'
 import { LoadingState } from '@/components/ui/Loading'
@@ -188,7 +189,14 @@ export default function ConfirmQueuePage() {
   const [selectedJob, setSelectedJob] = useState<Job | null>(null)
   const [quickFilter, setQuickFilter] = useState<QuickFilter>('all')
   const [page, setPage] = useState(0)
-  const [focusedIndex, setFocusedIndex] = useState(-1)
+  const [focusedIndex, setFocusedIndex] = useState(0)
+  const [viewMode, setViewMode] = useState<'split' | 'grid'>(() => {
+    try {
+      return localStorage.getItem('openjob-confirm-view') === 'grid' ? 'grid' : 'split'
+    } catch {
+      return 'split'
+    }
+  })
   const [batchTarget, setBatchTarget] = useState<{ ids: string[]; directSend: boolean; bossDefault?: boolean } | null>(null)
   const [batchSubmitting, setBatchSubmitting] = useState(false)
 
@@ -263,8 +271,25 @@ export default function ConfirmQueuePage() {
 
   useEffect(() => {
     setPage(0)
-    setFocusedIndex(-1)
+    setFocusedIndex(0)
   }, [quickFilter, filters])
+
+  useEffect(() => {
+    setFocusedIndex(prev => {
+      if (!pageJobs.length) return -1
+      if (prev < 0) return 0
+      return Math.min(prev, pageJobs.length - 1)
+    })
+  }, [pageJobs.length])
+
+  const changeViewMode = (mode: 'split' | 'grid') => {
+    setViewMode(mode)
+    try {
+      localStorage.setItem('openjob-confirm-view', mode)
+    } catch {
+      // ignore storage failure
+    }
+  }
 
   useEffect(() => {
     setSendPage(0)
@@ -744,29 +769,89 @@ export default function ConfirmQueuePage() {
           invalidSalary={hasInvalidSalaryRange(filters)}
         />
         {pageJobs.length > 0 && (
-          <div className="mb-3 hidden items-center gap-2 text-[11px] text-muted-3 lg:flex">
-            <Keyboard className="h-3.5 w-3.5" aria-hidden />
-            <span>快捷分拣：<kbd className="rounded border border-card-border bg-surface-hover px-1 py-0.5 font-mono text-[10px]">J</kbd>/<kbd className="rounded border border-card-border bg-surface-hover px-1 py-0.5 font-mono text-[10px]">K</kbd> 切换 · <kbd className="rounded border border-card-border bg-surface-hover px-1 py-0.5 font-mono text-[10px]">Space</kbd> 勾选 · <kbd className="rounded border border-card-border bg-surface-hover px-1 py-0.5 font-mono text-[10px]">Enter</kbd> 详情 · <kbd className="rounded border border-card-border bg-surface-hover px-1 py-0.5 font-mono text-[10px]">A</kbd> 批量生成 · <kbd className="rounded border border-card-border bg-surface-hover px-1 py-0.5 font-mono text-[10px]">R</kbd> 放弃当前</span>
+          <div className="mb-3 hidden items-center justify-between gap-2 text-[11px] text-muted-3 lg:flex">
+            <div className="flex items-center gap-2">
+              <Keyboard className="h-3.5 w-3.5" aria-hidden />
+              <span>快捷分拣：<kbd className="rounded border border-card-border bg-surface-hover px-1 py-0.5 font-mono text-[10px]">J</kbd>/<kbd className="rounded border border-card-border bg-surface-hover px-1 py-0.5 font-mono text-[10px]">K</kbd> 切换 · <kbd className="rounded border border-card-border bg-surface-hover px-1 py-0.5 font-mono text-[10px]">Space</kbd> 勾选 · <kbd className="rounded border border-card-border bg-surface-hover px-1 py-0.5 font-mono text-[10px]">Enter</kbd> 弹窗 · <kbd className="rounded border border-card-border bg-surface-hover px-1 py-0.5 font-mono text-[10px]">A</kbd> 批量生成 · <kbd className="rounded border border-card-border bg-surface-hover px-1 py-0.5 font-mono text-[10px]">R</kbd> 放弃当前</span>
+            </div>
+            <div className="hidden items-center gap-0.5 rounded-full border border-card-border bg-surface-hover p-0.5 xl:inline-flex" role="group" aria-label="视图切换">
+              <button
+                type="button"
+                onClick={() => changeViewMode('split')}
+                className={cn(
+                  'inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-medium transition-soft',
+                  viewMode === 'split' ? 'bg-card text-foreground shadow-sm' : 'text-muted hover:text-foreground',
+                )}
+              >
+                <Columns2 className="h-3 w-3" />
+                双栏分拣
+              </button>
+              <button
+                type="button"
+                onClick={() => changeViewMode('grid')}
+                className={cn(
+                  'inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-medium transition-soft',
+                  viewMode === 'grid' ? 'bg-card text-foreground shadow-sm' : 'text-muted hover:text-foreground',
+                )}
+              >
+                <LayoutGrid className="h-3 w-3" />
+                卡片网格
+              </button>
+            </div>
           </div>
         )}
         {pageJobs.length ? (
           <>
-            <div ref={flipRef} className="stagger grid grid-cols-1 gap-3 lg:grid-cols-2">
-              {pageJobs.map((job, idx) => (
-                <JobActionCard
-                  flipId={job.id}
-                  key={job.id}
-                  job={job}
-                  selected={selected.includes(job.id)}
-                  focused={focusedIndex === idx}
-                  onToggle={() => {
-                    setFocusedIndex(idx)
-                    setSelected(prev => (prev.includes(job.id) ? prev.filter(id => id !== job.id) : [...prev, job.id]))
-                  }}
-                  onDetail={() => { setFocusedIndex(idx); setSelectedJob(job) }}
-                  onReject={() => openRejectModal([job.id])}
-                />
-              ))}
+            <div className={cn(viewMode === 'split' && 'xl:grid xl:grid-cols-[minmax(0,440px)_minmax(0,1fr)] xl:items-start xl:gap-5')}>
+              <div
+                ref={flipRef}
+                className={cn(
+                  'stagger grid grid-cols-1 gap-3',
+                  viewMode === 'split' ? 'lg:grid-cols-2 xl:grid-cols-1' : 'lg:grid-cols-2',
+                )}
+              >
+                {pageJobs.map((job, idx) => (
+                  <JobActionCard
+                    flipId={job.id}
+                    key={job.id}
+                    job={job}
+                    selected={selected.includes(job.id)}
+                    focused={focusedIndex === idx}
+                    onFocus={() => setFocusedIndex(idx)}
+                    onToggle={() => {
+                      setFocusedIndex(idx)
+                      setSelected(prev => (prev.includes(job.id) ? prev.filter(id => id !== job.id) : [...prev, job.id]))
+                    }}
+                    onDetail={() => { setFocusedIndex(idx); setSelectedJob(job) }}
+                    onReject={() => openRejectModal([job.id])}
+                  />
+                ))}
+              </div>
+              {viewMode === 'split' && (() => {
+                const activeJob = pageJobs[Math.max(0, Math.min(focusedIndex, pageJobs.length - 1))] || null
+                return (
+                  <JobPreviewPane
+                    job={activeJob}
+                    selected={Boolean(activeJob && selected.includes(activeJob.id))}
+                    onToggleSelect={() => {
+                      if (!activeJob) return
+                      setSelected(prev => (prev.includes(activeJob.id) ? prev.filter(id => id !== activeJob.id) : [...prev, activeJob.id]))
+                    }}
+                    onDeliverSingle={() => {
+                      if (!activeJob) return
+                      confirmDeliver([activeJob.id])
+                    }}
+                    onOpenFullModal={() => {
+                      if (!activeJob) return
+                      setSelectedJob(activeJob)
+                    }}
+                    onReject={() => {
+                      if (!activeJob) return
+                      openRejectModal([activeJob.id])
+                    }}
+                  />
+                )
+              })()}
             </div>
             {totalPages > 1 && (
               <div className="mt-4 flex items-center justify-center gap-2 text-xs text-muted">
