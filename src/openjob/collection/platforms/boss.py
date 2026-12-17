@@ -678,7 +678,6 @@ class BossCollector:
             try:
                 for city, city_code, keyword in combos:
                     if hooks.stop_event is not None and hooks.stop_event.is_set():
-                        _record_recommendation_phase("stopped", "user_stopped", "用户已停止", final=True, cards=total_cards, pages=page_no)
                         return PlatformCollectionResult(self.platform, "stopped", "user_stopped", "用户已停止")
                     for page in range(1, request.max_pages + 1):
                         if hooks.stop_event is not None and hooks.stop_event.is_set():

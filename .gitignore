@@ -62,8 +62,9 @@ src/openjob/web/frontend/ui-acceptance-screenshots/
 
 # Local tool session data
 .reasonix/
-# Temp scripts
+# Temp scripts (keep Python package __init__.py tracked!)
 _*.py
+!__init__.py
 .coverage
 landing/pr-preview/
 

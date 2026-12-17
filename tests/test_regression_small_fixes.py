@@ -451,8 +451,8 @@ class DashboardPageTests(unittest.TestCase):
 
 
         self.assertIn("filtered", confirm_source)
-        self.assertIn("setSelected(filtered.map(job => job.id))", confirm_source)
-        self.assertIn("selected.filter(id => filtered.some(job => job.id === id))", confirm_source)
+        self.assertIn("quickFiltered", confirm_source)
+        self.assertIn("selected.filter(id => quickFiltered.some(job => job.id === id))", confirm_source)
         self.assertIn("没有符合当前条件的岗位", confirm_source)
 
     def test_workbench_task_status_shows_current_run_metrics(self):
@@ -534,10 +534,10 @@ class DashboardPageTests(unittest.TestCase):
         ).read_text(encoding="utf-8")
 
 
-        self.assertIn("rejectSelected", confirm_source)
+        self.assertIn("openRejectModal", confirm_source)
+        self.assertIn("confirmReject", confirm_source)
         self.assertIn("/api/workbench/reject", confirm_source)
         self.assertIn("放弃已选", confirm_source)
-        self.assertIn("确定放弃这", confirm_source)
         self.assertIn("setSelected(prev => prev.filter", confirm_source)
 
     def test_each_pending_job_card_has_a_reject_action(self):
@@ -554,7 +554,7 @@ class DashboardPageTests(unittest.TestCase):
 
         self.assertIn("onReject", cards_source)
         self.assertIn("放弃岗位", cards_source)
-        self.assertIn("onReject={() => rejectSelected([job.id])}", confirm_source)
+        self.assertIn("onReject={() => openRejectModal([job.id])}", confirm_source)
 
     def test_priority_items_retry_sends_without_second_confirmation(self):
         priority_source = priority_source = (
@@ -588,7 +588,7 @@ class DashboardPageTests(unittest.TestCase):
         ).read_text(encoding="utf-8")
 
 
-        self.assertIn("dismissPendingReply", monitor_source)
+        self.assertIn("confirmDismissReply", monitor_source)
         self.assertIn("/dismiss", monitor_source)
         self.assertIn("reply_dismissed", monitor_source)
         self.assertIn("放弃", monitor_source)
@@ -733,16 +733,16 @@ class ConfigPageTests(unittest.TestCase):
         self.assertIn("config.follow_up?.enabled ?? false", self.source)
 
     def test_config_page_merges_boss_safety_and_throttle_settings(self):
-        self.assertEqual(self.source.count('title="反监测设置"'), 1)
+        self.assertEqual(self.source.count('title="节奏与安全（高级）"'), 1)
         self.assertNotIn('title="BOSS 直聘采集安全"', self.source)
         self.assertNotIn('title="反检测设置"', self.source)
         self.assertIn('label="BOSS 操作间隔倍率"', self.source)
         self.assertNotIn('label="BOSS 采集间隔倍数"', self.source)
 
     def test_random_delivery_cooldown_is_below_ai_settings(self):
-        ai_index = self.source.index('title="AI 设置"')
-        anti_monitor_index = self.source.index('title="反监测设置"')
-        monitor_index = self.source.index('title="监控设置"')
+        ai_index = self.source.index('sectionKey="ai"')
+        anti_monitor_index = self.source.index('sectionKey="collection"')
+        monitor_index = self.source.index('sectionKey="monitor"')
 
         self.assertLess(ai_index, anti_monitor_index)
         self.assertLess(anti_monitor_index, monitor_index)

@@ -181,3 +181,121 @@ def test_export_resume_pdf_only_does_not_raise(tmp_path: Path):
         assert out is not None
         assert out.suffix == ".pdf"
         assert out.exists()
+
+
+def _wsgi_call(app, method: str, path: str, headers: dict[str, str] | None = None, body: bytes = b""):
+    import io
+
+    status_holder: dict = {}
+
+    def start_response(status, resp_headers, exc_info=None):
+        status_holder["status"] = status
+        status_holder["headers"] = dict(resp_headers)
+
+    environ = {
+        "REQUEST_METHOD": method,
+        "PATH_INFO": path,
+        "QUERY_STRING": "",
+        "SERVER_NAME": "127.0.0.1",
+        "SERVER_PORT": "8686",
+        "wsgi.version": (1, 0),
+        "wsgi.url_scheme": "http",
+        "wsgi.input": io.BytesIO(body),
+        "CONTENT_LENGTH": str(len(body)),
+        "CONTENT_TYPE": "application/json",
+        "wsgi.errors": io.StringIO(),
+        "wsgi.multithread": False,
+        "wsgi.multiprocess": False,
+        "wsgi.run_once": False,
+    }
+    for k, v in (headers or {}).items():
+        environ["HTTP_" + k.upper().replace("-", "_")] = v
+    chunks = list(app(environ, start_response))
+    raw = b"".join(c if isinstance(c, bytes) else str(c).encode("utf-8") for c in chunks)
+    return status_holder["status"], status_holder["headers"], raw.decode("utf-8", errors="replace")
+
+
+def test_local_request_security_blocks_foreign_host_and_cross_origin_writes():
+    from openjob.web import security, server
+
+    assert security.validate_local_request("GET", "127.0.0.1:8686", None, None)[0]
+    assert security.validate_local_request("POST", "localhost:8686", "http://localhost:5173", None)[0]
+    assert security.validate_local_request("POST", "[::1]:8686", "http://[::1]:8686", None)[0]
+    assert not security.validate_local_request("GET", "evil.example:8686", None, None)[0]
+    assert not security.validate_local_request("POST", "127.0.0.1:8686", "https://evil.example", None)[0]
+    assert not security.validate_local_request("POST", "127.0.0.1:8686", "null", None)[0]
+    assert not security.validate_local_request("DELETE", "127.0.0.1:8686", None, "https://evil.example/page")[0]
+
+    # WSGI 集成检查：恶意 Host 与跨站 POST 均返回 403 JSON
+    status, _, body = _wsgi_call(server.app, "GET", "/api/health", headers={"Host": "evil.example:8686"})
+    assert status.startswith("403")
+    assert "Host" in body
+
+    status2, _, body2 = _wsgi_call(
+        server.app,
+        "POST",
+        "/api/config",
+        headers={"Host": "127.0.0.1:8686", "Origin": "https://evil.example"},
+        body=b"{}",
+    )
+    assert status2.startswith("403")
+    assert "Origin" in body2
+
+    # 正常本机请求放行
+    status3, _, _ = _wsgi_call(server.app, "GET", "/api/health", headers={"Host": "127.0.0.1:8686"})
+    assert status3.startswith("200")
+
+
+def test_run_server_port_in_use_raises_clear_message_without_opening_browser():
+    import errno
+    from openjob.web import server
+
+    with patch("openjob.web.server.make_server", side_effect=OSError(errno.EADDRINUSE, "in use")), \
+         patch("threading.Thread") as thread_cls:
+        try:
+            server.run_server(host="127.0.0.1", port=8686, open_browser=True)
+            assert False, "Expected OSError"
+        except OSError as exc:
+            assert "已被其他程序占用" in str(exc)
+            assert "8686" in str(exc)
+        thread_cls.assert_not_called()
+
+
+def test_threading_wsgi_server_reuse_policy_matches_platform():
+    import sys
+    from openjob.web import server
+
+    assert server.ThreadingWSGIServer.allow_reuse_address is (sys.platform != "win32")
+
+
+def test_task_log_sse_stream_and_gzip_passthrough(tmp_path: Path):
+    from openjob.web import server
+
+    server.set_base_dir(tmp_path)
+    log_dir = tmp_path / "data" / "logs"
+    log_dir.mkdir(parents=True, exist_ok=True)
+    (log_dir / "task-sse-1.log").write_text("line one\nline two\n", encoding="utf-8")
+
+    # 通过 GzipMiddleware 包装后仍直接透传 SSE（不缓冲、不加 gzip）
+    wrapped = server._GzipMiddleware(server.app)
+    status, headers, body = _wsgi_call(
+        wrapped,
+        "GET",
+        "/api/logs/task-sse-1/stream",
+        headers={"Host": "127.0.0.1:8686", "Accept": "text/event-stream", "Accept-Encoding": "gzip"},
+    )
+    assert status.startswith("200")
+    assert "text/event-stream" in headers.get("Content-Type", "")
+    assert "Content-Encoding" not in headers
+    assert "event: init" in body
+    assert "line one" in body
+    assert "event: done" in body
+
+    # 非法 task_id 返回 400
+    bad_status, _, _ = _wsgi_call(
+        server.app,
+        "GET",
+        "/api/logs/..%2Fsecret/stream",
+        headers={"Host": "127.0.0.1:8686"},
+    )
+    assert bad_status.startswith("400") or bad_status.startswith("404")
