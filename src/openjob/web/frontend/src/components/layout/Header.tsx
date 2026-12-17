@@ -4,19 +4,19 @@ import { Moon, Sun, HelpCircle, Search } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { cn } from '@/lib/utils'
 
-// 胶囊导航：四个主流程页面（其余页面从左侧图标栏进入）
+// 胶囊导航：五个日常高频主流程页面（其余分析/监测/配置页从左侧带标签栏进入）
 const pillItems = [
   { to: '/', label: '工作台' },
   { to: '/jobs', label: '岗位池' },
   { to: '/confirm', label: '投递确认' },
-  { to: '/resume', label: '简历工作台' },
+  { to: '/inbox', label: '回复' },
+  { to: '/resume', label: '简历' },
 ]
 
 // 不在胶囊组里的页面在标题位显示页面名
 const pageTitles: Record<string, string> = {
   '/stats': '市场分析',
   '/monitor': '监测执行',
-  '/inbox': '回复工作台',
   '/config': '配置',
 }
 
@@ -81,13 +81,15 @@ export function Header() {
   const [now, setNow] = useState(() => new Date())
   const [serviceOnline, setServiceOnline] = useState<boolean>(true)
   const [sendWindows, setSendWindows] = useState<string[]>(DEFAULT_SEND_WINDOWS)
+  const [confirmCount, setConfirmCount] = useState<number>(0)
+  const [inboxCount, setInboxCount] = useState<number>(0)
 
   const activeNavRef = useRef<HTMLAnchorElement>(null)
   const sliderRef = useRef<HTMLSpanElement>(null)
   const [sliderX, setSliderX] = useState(0)
   const [sliderW, setSliderW] = useState(0)
 
-  // 水银磁吸滑块：测量激活项位置，底衬平滑吸附过去（Gemini 方案一期二）
+  // 水银磁吸滑块：测量激活项位置，底衬平滑吸附过去（含角标宽度变化同步重测）
   useLayoutEffect(() => {
     const el = activeNavRef.current
     const nav = el?.parentElement
@@ -100,7 +102,7 @@ export function Header() {
     const ro = new ResizeObserver(measure)
     ro.observe(nav)
     return () => ro.disconnect()
-  }, [location.pathname])
+  }, [location.pathname, confirmCount, inboxCount])
 
 
   useEffect(() => {
@@ -137,16 +139,41 @@ export function Header() {
         /* 保持默认窗口 */
       }
     }
+    const loadNavBadges = async () => {
+      try {
+        const [wbRes, inboxRes] = await Promise.all([
+          fetch('/api/workbench', { cache: 'no-store' }),
+          fetch('/api/inbox', { cache: 'no-store' }),
+        ])
+        if (!alive) return
+        if (wbRes.ok) {
+          const wb = await wbRes.json().catch(() => null)
+          if (alive && Array.isArray(wb?.pending_confirmation)) {
+            setConfirmCount(wb.pending_confirmation.length)
+          }
+        }
+        if (inboxRes.ok) {
+          const inboxData = await inboxRes.json().catch(() => null)
+          if (alive) setInboxCount(Number(inboxData?.data?.pending_count) || 0)
+        }
+      } catch {
+        /* 保持上次角标状态 */
+      }
+    }
     void checkHealth()
     void loadWindows()
-    const healthTimer = window.setInterval(checkHealth, 30000)
+    void loadNavBadges()
+    const healthTimer = window.setInterval(() => {
+      void checkHealth()
+      void loadNavBadges()
+    }, 30000)
     window.addEventListener('openjob-config-saved', loadWindows)
     return () => {
       alive = false
       window.clearInterval(healthTimer)
       window.removeEventListener('openjob-config-saved', loadWindows)
     }
-  }, [])
+  }, [location.pathname])
 
   const toggleTheme = () => setTheme(prev => (prev === 'dark' ? 'light' : 'dark'))
 
@@ -177,23 +204,43 @@ export function Header() {
               className="pointer-events-none absolute left-0 top-1 bottom-1 rounded-full bg-ink shadow-pop transition-[transform,width] duration-150"
               style={{ transitionTimingFunction: 'var(--ease-out-soft)', width: sliderW || undefined, transform: `translateX(${sliderX}px)`, opacity: sliderW ? 1 : 0 }}
             />
-            {pillItems.map(item => (
-              <NavLink
-                key={item.to}
-                to={item.to}
-                ref={item.to === location.pathname ? activeNavRef : undefined}
-                className={({ isActive }) =>
-                  cn(
-                    'relative z-[1] shrink-0 whitespace-nowrap rounded-full px-4 py-1.5 text-[13px] font-semibold transition-soft',
-                    isActive
-                      ? 'text-shell'
-                      : 'text-muted hover:-translate-y-px hover:text-foreground'
-                  )
-                }
-              >
-                {item.label}
-              </NavLink>
-            ))}
+            {pillItems.map(item => {
+              const badge = item.to === '/confirm' ? confirmCount : item.to === '/inbox' ? inboxCount : 0
+              const badgeText = badge > 99 ? '99+' : String(badge)
+              return (
+                <NavLink
+                  key={item.to}
+                  to={item.to}
+                  ref={item.to === location.pathname ? activeNavRef : undefined}
+                  className={({ isActive }) =>
+                    cn(
+                      'relative z-[1] inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full px-3.5 py-1.5 text-[13px] font-semibold transition-soft',
+                      isActive
+                        ? 'text-shell'
+                        : 'text-muted hover:-translate-y-px hover:text-foreground'
+                    )
+                  }
+                >
+                  {({ isActive }) => (
+                    <>
+                      <span>{item.label}</span>
+                      {badge > 0 && (
+                        <span
+                          className={cn(
+                            'inline-flex h-4 min-w-[16px] items-center justify-center rounded-full px-1 text-[10px] font-bold leading-none tabular-nums',
+                            isActive
+                              ? 'bg-primary text-white'
+                              : 'bg-primary/15 text-primary'
+                          )}
+                        >
+                          {badgeText}
+                        </span>
+                      )}
+                    </>
+                  )}
+                </NavLink>
+              )
+            })}
           </nav>
           </>
         ) : fallbackTitle ? (

@@ -12,10 +12,11 @@ import { CityMultiSelect, type CityOption } from '@/components/config/CityMultiS
 import { BaseResumes } from '@/components/config/BaseResumes'
 import { ResumeMaterials } from '@/components/config/ResumeMaterials'
 import { Card } from '@/components/ui/card'
-import { Save, RotateCcw, Upload, Trash2, ChevronDown, ChevronRight, Compass, CheckCircle2, Circle, RefreshCw } from 'lucide-react'
-import { useState, useEffect } from 'react'
+import { Save, RotateCcw, Upload, Trash2, ChevronDown, ChevronRight, Compass, CheckCircle2, Circle, RefreshCw, Search, X } from 'lucide-react'
+import { useMemo, useState, useEffect } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { LoadingState } from '@/components/ui/Loading'
+import { CONFIG_SECTIONS, matchConfigSections, type ConfigSectionKey } from '@/lib/configSearch'
 
 const AI_SERVICES = {
   anthropic: {
@@ -103,6 +104,23 @@ export default function ConfigPage() {
   const [browserChecking, setBrowserChecking] = useState(false)
   const [browserLaunching, setBrowserLaunching] = useState<'chrome' | 'edge' | null>(null)
   const [browserMessage, setBrowserMessage] = useState('')
+  const [sectionQuery, setSectionQuery] = useState('')
+
+  const matchedSections = useMemo(() => matchConfigSections(sectionQuery), [sectionQuery])
+  const isFilteringSections = sectionQuery.trim().length > 0
+  const hasVisibleBasic = CONFIG_SECTIONS.some(s => s.group === 'basic' && matchedSections.has(s.key))
+  const hasVisibleAdvanced = CONFIG_SECTIONS.some(s => s.group === 'advanced' && matchedSections.has(s.key))
+  const allExpanded = CONFIG_SECTIONS.every(s => expandedSections[s.key])
+
+  const expandAllSections = () => {
+    const next: Record<string, boolean> = {}
+    for (const s of CONFIG_SECTIONS) next[s.key] = true
+    setExpandedSections(next)
+  }
+
+  const collapseToBasic = () => {
+    setExpandedSections({ profile: true, search: true })
+  }
 
   const refreshBrowserStatus = async () => {
     setBrowserChecking(true)
@@ -430,22 +448,88 @@ export default function ConfigPage() {
         <h1 className="t-h1 hidden lg:block">配置</h1>
         <p className="mt-1 text-[13px] text-muted">所有设置只保存在本地 config.yaml，修改后记得保存。</p>
       </header>
-        {/* Actions bar */}
-        <div className="sticky top-0 z-20 -mx-1 flex items-center justify-between gap-2 border-b border-card-border bg-background/95 px-1 py-2 backdrop-blur">
-          <div className="flex min-w-0 items-center gap-2">
-            {dirty && <span className="text-xs text-warning">有未保存的更改</span>}
+        {/* Actions bar：左侧页内配置检索 + 右侧状态与保存 */}
+        <div className="sticky top-0 z-20 -mx-1 flex flex-wrap items-center justify-between gap-2 border-b border-card-border bg-background/95 px-1 py-2 backdrop-blur">
+          <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
+            <label className="relative block w-full max-w-xs">
+              <Search className="pointer-events-none absolute left-2.5 top-2 h-3.5 w-3.5 text-muted" />
+              <input
+                type="search"
+                value={sectionQuery}
+                onChange={e => setSectionQuery(e.target.value)}
+                placeholder="搜配置项：额度 / 浏览器 / 定时 / 黑名单…"
+                aria-label="搜索配置项"
+                className="h-8 w-full rounded-full border border-card-border bg-card pl-8 pr-7 text-xs text-foreground placeholder:text-muted-3 focus:border-primary/50 focus:outline-none"
+              />
+              {isFilteringSections && (
+                <button
+                  type="button"
+                  aria-label="清空配置搜索"
+                  onClick={() => setSectionQuery('')}
+                  className="absolute right-2 top-2 text-muted hover:text-foreground"
+                >
+                  <X className="h-3.5 w-3.5" />
+                </button>
+              )}
+            </label>
+            {isFilteringSections && (
+              <span className="text-[11px] text-muted">
+                匹配 {matchedSections.size} 个分组
+              </span>
+            )}
+            {dirty && <span className="text-xs font-medium text-warning">有未保存的更改</span>}
             {message && (
               <span className={`truncate text-xs ${message.type === 'success' ? 'text-success' : 'text-danger'}`}>
                 {message.text}
               </span>
             )}
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex shrink-0 items-center gap-2">
             <Button variant="ghost" size="sm" onClick={() => (dirty ? setConfirmResetOpen(true) : resetConfig())}><RotateCcw className="w-3 h-3 mr-1" />重置</Button>
             <Button size="sm" onClick={saveConfig} disabled={saving || !dirty}><Save className="w-3 h-3 mr-1" />{saving ? '保存中...' : '保存'}</Button>
           </div>
         </div>
 
+        {/* 快捷分组定位条：一目了然全页 10 个设置分区，点击直达 */}
+        <nav aria-label="配置分区目录" className="flex flex-wrap items-center gap-1.5 text-xs">
+          <span className="mr-1 text-[11px] font-medium text-muted-3">快捷定位</span>
+          {CONFIG_SECTIONS.map(sec => {
+            const matched = matchedSections.has(sec.key)
+            const active = Boolean(expandedSections[sec.key])
+            return (
+              <button
+                key={sec.key}
+                type="button"
+                onClick={() => {
+                  if (isFilteringSections) setSectionQuery('')
+                  jumpToSection(sec.key)
+                }}
+                className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-[11px] transition-soft ${
+                  !matched && isFilteringSections
+                    ? 'border-card-border bg-card text-muted-3 opacity-45'
+                    : sec.group === 'basic'
+                      ? active
+                        ? 'border-primary/40 bg-accent-soft/60 font-semibold text-primary'
+                        : 'border-card-border bg-card font-medium text-foreground hover:border-primary/35'
+                      : active
+                        ? 'border-card-border bg-surface-hover font-semibold text-foreground'
+                        : 'border-transparent bg-surface-hover/65 text-muted hover:border-card-border hover:text-foreground'
+                }`}
+              >
+                {sec.label}
+              </button>
+            )
+          })}
+          <button
+            type="button"
+            onClick={() => (allExpanded ? collapseToBasic() : expandAllSections())}
+            className="ml-auto text-[11px] font-medium text-muted transition-soft hover:text-primary"
+          >
+            {allExpanded ? '仅展开基础项' : '全部展开'}
+          </button>
+        </nav>
+
+        {!isFilteringSections && (
         <Card className="p-4">
           <div className="flex flex-wrap items-start justify-between gap-2">
             <div>
@@ -481,14 +565,25 @@ export default function ConfigPage() {
             ))}
           </div>
         </Card>
+        )}
 
+        {isFilteringSections && matchedSections.size === 0 && (
+          <Card className="p-6 text-center">
+            <p className="text-sm font-medium text-foreground">没有找到与「{sectionQuery.trim()}」相关的配置项</p>
+            <p className="mt-1 text-xs text-muted">可以试试搜索：简历、城市、AI、浏览器、定时、额度、监测、黑名单</p>
+            <Button variant="secondary" size="sm" className="mt-3" onClick={() => setSectionQuery('')}>清空搜索</Button>
+          </Card>
+        )}
+
+        {hasVisibleBasic && (
         <div className="flex items-center justify-between pt-2">
           <h2 className="text-sm font-semibold text-foreground">基础设置</h2>
           <span className="text-[11px] text-muted">日常只需要改这些</span>
         </div>
+        )}
 
         {/* Profile Section */}
-        <SectionCard title="简历与个人信息" sectionKey="profile" expanded={expandedSections} toggle={toggleSection}>
+        <SectionCard title="简历与个人信息" sectionKey="profile" expanded={expandedSections} toggle={toggleSection} visible={matchedSections.has('profile')} forceOpen={isFilteringSections}>
           <div className="space-y-4">
             {/* 品牌识别：与标题同行靠右，不再独占一行留空 */}
             {/* Resume upload */}
@@ -586,7 +681,7 @@ export default function ConfigPage() {
         </SectionCard>
 
         {/* Search Section */}
-        <SectionCard title="搜索范围" sectionKey="search" expanded={expandedSections} toggle={toggleSection}>
+        <SectionCard title="搜索范围" sectionKey="search" expanded={expandedSections} toggle={toggleSection} visible={matchedSections.has('search')} forceOpen={isFilteringSections}>
           <div className="space-y-4">
             <div className="overflow-x-auto rounded-2xl border border-card-border bg-surface-hover">
               <table className="w-full min-w-[620px] text-left text-xs">
@@ -685,7 +780,7 @@ export default function ConfigPage() {
           </div>
         </SectionCard>
         {/* AI Section */}
-        <SectionCard title="AI 连接" sectionKey="ai" expanded={expandedSections} toggle={toggleSection}>
+        <SectionCard title="AI 连接" sectionKey="ai" expanded={expandedSections} toggle={toggleSection} visible={matchedSections.has('ai')} forceOpen={isFilteringSections}>
           <div className="space-y-4">
             <Field label="提供商">
               <Select
@@ -788,7 +883,7 @@ export default function ConfigPage() {
           </div>
         </SectionCard>
 
-        <SectionCard title="浏览器" sectionKey="browser" expanded={expandedSections} toggle={toggleSection}>
+        <SectionCard title="浏览器" sectionKey="browser" expanded={expandedSections} toggle={toggleSection} visible={matchedSections.has('browser')} forceOpen={isFilteringSections}>
           <div className="space-y-4">
             <div className="rounded-xl border border-primary/20 bg-accent-soft px-3 py-2.5 text-xs leading-5 text-primary">
               OpenJob 通过 Chrome DevTools Protocol 连接你已登录的专用浏览器。Chrome 和 Edge 任选其一；
@@ -848,12 +943,14 @@ export default function ConfigPage() {
           </div>
         </SectionCard>
 
+        {hasVisibleAdvanced && (
         <div className="flex items-center justify-between pt-4">
           <h2 className="text-sm font-semibold text-foreground">高级设置</h2>
           <span className="text-[11px] text-muted">保持默认即可；会影响采集与发送节奏</span>
         </div>
+        )}
 
-        <SectionCard title="定时采集（可选）" sectionKey="collection_schedule" expanded={expandedSections} toggle={toggleSection}>
+        <SectionCard title="定时采集（可选）" sectionKey="collection_schedule" expanded={expandedSections} toggle={toggleSection} visible={matchedSections.has('collection_schedule')} forceOpen={isFilteringSections}>
           <div className="space-y-4">
             <div className="rounded-xl border border-primary/20 bg-accent-soft px-3 py-2.5 text-xs leading-5 text-primary">
               本功能只采集 + AI 评分，且仅在 OpenJob 工作台正在运行时按时执行。不会自动发送招呼语、简历、跟进或 HR 回复；错过时段、浏览器未连接或风控锁生效时只记录跳过，不补跑。
@@ -915,7 +1012,7 @@ export default function ConfigPage() {
         </SectionCard>
 
         {/* Scoring Section */}
-        <SectionCard title="评分阈值" sectionKey="scoring" expanded={expandedSections} toggle={toggleSection}>
+        <SectionCard title="评分阈值" sectionKey="scoring" expanded={expandedSections} toggle={toggleSection} visible={matchedSections.has('scoring')} forceOpen={isFilteringSections}>
           <div className="space-y-4">
             <Field label={`通过阈值: ${config.scoring?.threshold ?? 60}`}>
               <Slider value={config.scoring?.threshold ?? 60} onChange={v => updateConfig('scoring.threshold', v)} min={0} max={100} />
@@ -928,7 +1025,7 @@ export default function ConfigPage() {
 
 
         {/* Anti-monitoring Section */}
-        <SectionCard title="节奏与安全（高级）" sectionKey="collection" expanded={expandedSections} toggle={toggleSection}>
+        <SectionCard title="节奏与安全（高级）" sectionKey="collection" expanded={expandedSections} toggle={toggleSection} visible={matchedSections.has('collection')} forceOpen={isFilteringSections}>
           <div className="space-y-4">
             <div className="grid gap-4 md:grid-cols-2">
               <Field label="BOSS 单日搜索页上限">
@@ -1016,7 +1113,7 @@ export default function ConfigPage() {
         </SectionCard>
 
         {/* Monitor Section */}
-        <SectionCard title="回复监测（高级）" sectionKey="monitor" expanded={expandedSections} toggle={toggleSection}>
+        <SectionCard title="回复监测（高级）" sectionKey="monitor" expanded={expandedSections} toggle={toggleSection} visible={matchedSections.has('monitor')} forceOpen={isFilteringSections}>
           <div className="space-y-4">
             <Field label="检查间隔 (分钟)">
               <Input type="number" value={config.monitor?.interval || 30} onChange={e => updateConfig('monitor.interval', Number(e.target.value))} min={1} max={120} />
@@ -1048,7 +1145,7 @@ export default function ConfigPage() {
         </SectionCard>
 
         {/* Follow-up Section */}
-        <SectionCard title="自动跟进（可选）" sectionKey="follow_up" expanded={expandedSections} toggle={toggleSection}>
+        <SectionCard title="自动跟进（可选）" sectionKey="follow_up" expanded={expandedSections} toggle={toggleSection} visible={matchedSections.has('follow_up')} forceOpen={isFilteringSections}>
           <div className="space-y-4">
             <div className="flex items-center justify-between">
               <label className="text-xs text-foreground">启用自动跟进</label>
@@ -1065,7 +1162,7 @@ export default function ConfigPage() {
         </SectionCard>
 
         {/* Dedup Section */}
-        <SectionCard title="去重与历史" sectionKey="dedup" expanded={expandedSections} toggle={toggleSection}>
+        <SectionCard title="去重与历史" sectionKey="dedup" expanded={expandedSections} toggle={toggleSection} visible={matchedSections.has('dedup')} forceOpen={isFilteringSections}>
           <div className="space-y-4">
             <Field label="历史记录文件路径">
               <Input value={config.dedup?.history_file || ''} onChange={e => updateConfig('dedup.history_file', e.target.value)} />
@@ -1110,10 +1207,11 @@ export default function ConfigPage() {
 }
 
 // Helper components
-function SectionCard({ title, sectionKey, expanded, toggle, children }: {
-  title: React.ReactNode; sectionKey: string; expanded: Record<string, boolean>; toggle: (k: string) => void; children: React.ReactNode
+function SectionCard({ title, sectionKey, expanded, toggle, visible = true, forceOpen = false, children }: {
+  title: React.ReactNode; sectionKey: ConfigSectionKey; expanded: Record<string, boolean>; toggle: (k: string) => void; visible?: boolean; forceOpen?: boolean; children: React.ReactNode
 }) {
-  const isExpanded = expanded[sectionKey] ?? false
+  if (!visible) return null
+  const isExpanded = forceOpen || (expanded[sectionKey] ?? false)
   return (
     <Card id={`section-${sectionKey}`} className="scroll-mt-24">
       <button

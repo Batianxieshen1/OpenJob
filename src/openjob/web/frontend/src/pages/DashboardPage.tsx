@@ -423,7 +423,7 @@ export default function DashboardPage() {
   }
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-4">
       {/* L1 焦点层：Hero（一句话状态 + 唯一主行动）｜计划任务缩小为辅助 */}
       <div className="stagger grid grid-cols-1 gap-4 xl:grid-cols-12 [&>*]:min-w-0">
         <div className="xl:col-span-8">
@@ -592,9 +592,9 @@ export default function DashboardPage() {
         </div>
       </div>
 
-      {/* L4 分析层：事项 / 趋势 / 优先事项（滚动浮现 N2） */}
-      <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-12 [&>*]:min-w-0">
-        <div className="reveal xl:col-span-4">
+      {/* L3 今日行动聚焦层：左侧「需要你处理」+ 右侧直接呈现「今天最值得处理的」高分岗位 */}
+      <div className="grid grid-cols-1 gap-4 xl:grid-cols-12 [&>*]:min-w-0">
+        <div className="xl:col-span-4">
           <ActionItemsCard
             pendingCount={workbench.pending_confirmation.length}
             needsResumeCount={workbench.needs_resume.length}
@@ -602,21 +602,7 @@ export default function DashboardPage() {
             pendingRepliesCount={pendingRepliesCount}
           />
         </div>
-        <div className="reveal md:col-span-2 xl:col-span-4">
-          <Suspense fallback={<CardSkeleton />}>
-            <TrendsChart />
-          </Suspense>
-        </div>
-        <div className="reveal xl:col-span-4">
-          <Suspense fallback={<CardSkeleton />}>
-            <UsageDonutCard />
-          </Suspense>
-        </div>
-      </div>
-
-      {/* L4 优先事项 */}
-      <div className="grid grid-cols-1 gap-4 xl:grid-cols-12 [&>*]:min-w-0">
-        <div className="xl:col-span-12">
+        <div className="xl:col-span-8">
           <PriorityItemsCard
             needsResume={workbench.needs_resume}
             sendErrors={workbench.send_errors}
@@ -624,6 +610,20 @@ export default function DashboardPage() {
             onNotice={setNotice}
             onRefresh={() => { void refresh() }}
           />
+        </div>
+      </div>
+
+      {/* L4 复盘与成本洞察层：大宽幅近 7 日趋势 + AI 用量环 */}
+      <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-12 [&>*]:min-w-0">
+        <div className="reveal md:col-span-2 xl:col-span-7">
+          <Suspense fallback={<CardSkeleton />}>
+            <TrendsChart />
+          </Suspense>
+        </div>
+        <div className="reveal md:col-span-2 xl:col-span-5">
+          <Suspense fallback={<CardSkeleton />}>
+            <UsageDonutCard />
+          </Suspense>
         </div>
       </div>
 

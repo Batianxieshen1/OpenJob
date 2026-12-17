@@ -732,66 +732,27 @@ export default function JobsPoolPage() {
   }
 
   return (
-    <div className="mx-auto max-w-[1440px] rounded-overlay border border-card-border bg-card p-5">
-      <div className="mb-4 flex items-center justify-between">
-        <div>
+    <div className="mx-auto max-w-[1440px] rounded-overlay border border-card-border bg-card p-4 sm:p-5">
+      {/* 页头：左侧标题 + 右侧统一收纳低频全局工具，避免表格上方再多占一整行 */}
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+        <div className="flex items-baseline gap-2.5">
           <h1 className="t-h1 hidden lg:block">岗位池</h1>
-          <p className="mt-1 text-[13px] text-muted">集中查看已采集岗位、AI 分数、状态和详情入口。</p>
+          <span key={total} className="tick-pop text-xs text-muted">
+            共 <AnimatedNumber value={total} className="font-semibold text-foreground tabular-nums" /> 条
+            {filteredInResult > 0 && (
+              <> · 已过滤 <AnimatedNumber value={filteredInResult} className="font-semibold text-foreground tabular-nums" /> 条</>
+            )}
+          </span>
         </div>
-        <div className="flex items-center gap-2">
-          <Button variant="secondary" size="sm" onClick={() => { setShowRecycleBin(true); void loadRecycleBin() }}><Trash2 className="mr-1 h-4 w-4" />回收站 ({recycleJobs.length})</Button>
-        </div>
-      </div>
-      <SavedViewsBar
-        filters={filters}
-        onApply={next => {
-          setFilters(next)
-          setSelectedIds([])
-        }}
-        onSaved={name => toast({ title: `已保存筛选视角「${name}」`, tone: 'success' })}
-      />
-      <JobFilterBar
-        filters={filters}
-        onChange={setFilters}
-        onReset={() => setFilters({ ...EMPTY_JOB_FILTERS })}
-        invalidSalary={hasInvalidSalaryRange(filters)}
-        showStatus
-        showSource
-        showSourceChannel
-      />
-      <div className="mb-4 flex flex-wrap items-center gap-x-4 gap-y-2 text-xs">
-        {/* 选择组（窄屏与「更多」同排：order 1 / 2） */}
-        <div className="order-1 flex flex-wrap items-center gap-2">
-          <Button variant="secondary" size="sm" disabled={!items.length} onClick={toggleCurrentPage}>
-            {allPageSelected ? '取消选择本页' : '选择本页'}
-          </Button>
-          <Button variant="secondary" size="sm" className="hidden sm:inline-flex" disabled={!total} onClick={() => void selectAllFiltered()}>全选筛选结果 ({total})</Button>
-          {selectedIds.length > 0 && <Button variant="ghost" size="sm" onClick={() => setSelectedIds([])}>清空选择</Button>}
-        </div>
-        <span key={total} className="tick-pop order-3 inline-block w-full rounded-full border border-card-border bg-card px-3 py-2 text-muted sm:order-2 sm:w-auto">筛选结果 <AnimatedNumber value={total} className="font-bold text-foreground tabular-nums" /> 个 · 已过滤待放行 <AnimatedNumber value={filteredInResult} className="font-bold text-foreground tabular-nums" /> 个</span>
-        {/* 放行组：唯一主行动，仅选择后出现；rise-in = 从选择行为"长出来" */}
-        {selectedIds.length > 0 && (
-          <div className="rise-in order-4 flex w-full flex-wrap items-center gap-2 rounded-xl border border-primary/30 bg-accent-soft/50 px-3 py-1.5 sm:order-3 sm:w-auto">
-            <span className="font-bold text-primary">已选 {selectedIds.length} 条</span>
-            <Button size="sm" onClick={bulkApproveSelected}>放行到确认队列</Button>
-            <Button size="sm" variant="secondary" disabled={!selectedIds.length} onClick={deliverSelectedJobs}>
-              <Send className="mr-1 h-3.5 w-3.5" />BOSS 一键投递已选
-            </Button>
-            <Button variant="destructive" size="sm" onClick={() => softDelete(selectedIds)}>移入回收站</Button>
-          </div>
-        )}
-        {filteredInResult > 0 && !selectedIds.length && (
-          <Button variant="secondary" size="sm" className="order-4 w-full sm:order-3 sm:w-auto" disabled={!total} onClick={() => void openApprovePreview()}>
-            放行筛选结果（已过滤 {filteredInResult} 个，含评分预览）
-          </Button>
-        )}
-        {/* 更多：低频分析/输出操作。桌面展开；移动端收进“更多”菜单，避免工具栏堆成 5 行 */}
-        <div className="order-2 ml-auto flex flex-wrap items-center gap-2 sm:order-4">
-          <Button variant="ghost" size="sm" className="hidden sm:inline-flex" onClick={startQuickScoring} disabled={quickScoring || !total}>
+        <div className="flex flex-wrap items-center gap-1.5">
+          <Button variant="ghost" size="sm" className="hidden h-8 sm:inline-flex" onClick={startQuickScoring} disabled={quickScoring || !total}>
             {quickScoring ? '评分中…' : '一键 AI 评分'}
           </Button>
-          <Button variant="ghost" size="sm" className="hidden sm:inline-flex" onClick={() => setShowScoreDialog(true)}>评分选项</Button>
+          <Button variant="ghost" size="sm" className="hidden h-8 sm:inline-flex" onClick={() => setShowScoreDialog(true)}>评分选项</Button>
           <div className="hidden sm:block"><ExportMenu onExport={exportJobs} hasSelection={selectedIds.length > 0} hasFiltered={total > 0} /></div>
+          <Button variant="secondary" size="sm" className="h-8" onClick={() => { setShowRecycleBin(true); void loadRecycleBin() }}>
+            <Trash2 className="mr-1 h-3.5 w-3.5" />回收站 ({recycleJobs.length})
+          </Button>
           <details className="relative sm:hidden">
             <summary className="flex h-8 cursor-pointer list-none items-center rounded-control border border-card-border bg-card px-3 text-xs font-medium text-foreground">
               更多
@@ -804,7 +765,6 @@ export default function JobsPoolPage() {
                   run: () => startQuickScoring(),
                 },
                 { label: '评分选项', disabled: false, run: () => setShowScoreDialog(true) },
-                { label: `回收站（${recycleJobs.length}）`, disabled: false, run: () => { setShowRecycleBin(true); void loadRecycleBin() } },
                 { label: `全选筛选结果（${total}）`, disabled: !total, run: () => void selectAllFiltered() },
                 { label: '导出筛选结果（XLSX）', disabled: !total, run: () => void exportJobs('xlsx', 'filtered') },
               ].map(item => (
@@ -826,6 +786,81 @@ export default function JobsPoolPage() {
           </details>
         </div>
       </div>
+
+      {/* 第 1 层：快捷视角 + 自定义保存视图 */}
+      <SavedViewsBar
+        filters={filters}
+        onApply={next => {
+          setFilters(next)
+          setSelectedIds([])
+        }}
+        onSaved={name => toast({ title: `已保存筛选视角「${name}」`, tone: 'success' })}
+      />
+
+      {/* 第 2 层：单行紧凑搜索与核心筛选（低频项按需展开） */}
+      <JobFilterBar
+        filters={filters}
+        onChange={setFilters}
+        onReset={() => setFilters({ ...EMPTY_JOB_FILTERS })}
+        invalidSalary={hasInvalidSalaryRange(filters)}
+        showStatus
+        showSource
+        showSourceChannel
+      />
+
+      {/* 渐进式批量操作条：勾选岗位后高亮展开；平时仅在需要时提供极轻的快捷勾选与放行入口 */}
+      {selectedIds.length > 0 ? (
+        <div className="rise-in mb-3 flex flex-wrap items-center gap-2 rounded-xl border border-primary/30 bg-accent-soft/50 px-3 py-2 text-xs">
+          <span className="font-bold text-primary">已选 {selectedIds.length} 条</span>
+          <Button size="sm" className="h-7" onClick={bulkApproveSelected}>放行到确认队列</Button>
+          <Button size="sm" variant="secondary" className="h-7" disabled={!selectedIds.length} onClick={deliverSelectedJobs}>
+            <Send className="mr-1 h-3.5 w-3.5" />BOSS 一键投递已选
+          </Button>
+          <Button variant="destructive" size="sm" className="h-7" onClick={() => softDelete(selectedIds)}>移入回收站</Button>
+          <div className="ml-auto flex items-center gap-2">
+            <button type="button" onClick={toggleCurrentPage} className="text-muted transition-soft hover:text-foreground">
+              {allPageSelected ? '取消本页' : '选满本页'}
+            </button>
+            <button type="button" onClick={() => void selectAllFiltered()} className="hidden text-muted transition-soft hover:text-foreground sm:inline">
+              全选筛选 ({total})
+            </button>
+            <button type="button" onClick={() => setSelectedIds([])} className="font-semibold text-foreground transition-soft hover:text-primary">
+              清空选择
+            </button>
+          </div>
+        </div>
+      ) : (items.length > 0 || filteredInResult > 0) && (
+        <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2 text-xs text-muted">
+          <div className="flex flex-wrap items-center gap-3">
+            <button
+              type="button"
+              disabled={!items.length}
+              onClick={toggleCurrentPage}
+              className="transition-soft hover:text-foreground disabled:opacity-40"
+            >
+              选择本页
+            </button>
+            <button
+              type="button"
+              disabled={!total}
+              onClick={() => void selectAllFiltered()}
+              className="hidden transition-soft hover:text-foreground disabled:opacity-40 sm:inline"
+            >
+              全选筛选结果 ({total})
+            </button>
+          </div>
+          {filteredInResult > 0 && (
+            <button
+              type="button"
+              disabled={!total}
+              onClick={() => void openApprovePreview()}
+              className="inline-flex items-center gap-1 rounded-full border border-primary/30 bg-accent-soft/45 px-2.5 py-1 text-[11px] font-semibold text-primary transition-soft hover:bg-accent-soft/80 disabled:opacity-40"
+            >
+              放行已过滤岗位 ({filteredInResult}) · 含评分预览
+            </button>
+          )}
+        </div>
+      )}
       {notice && <Notice text={notice} onDismiss={() => setNotice('')} className="mb-4 rounded-xl" />}
       {deliveryTask && (
         <div className="mb-4 rounded-2xl border border-card-border bg-surface-hover p-4">
