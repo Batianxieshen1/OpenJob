@@ -630,9 +630,9 @@ export const brandAssets = {
 
 以下截图已保存到项目目录，便于后续 Agent 对照：
 
-- 桌面浅色首页：`C:\Users\暴龙战士wink\Desktop\agent\OpenJob\ui-acceptance-screenshots\desktop-home-light.png`
-- 桌面深色首页：`C:\Users\暴龙战士wink\Desktop\agent\OpenJob\ui-acceptance-screenshots\desktop-home-dark.png`
-- 移动端岗位池：`C:\Users\暴龙战士wink\Desktop\agent\OpenJob\ui-acceptance-screenshots\mobile-jobs-light.png`
+- 桌面浅色首页：`ui-acceptance-screenshots/desktop-home-light.png`
+- 桌面深色首页：`ui-acceptance-screenshots/desktop-home-dark.png`
+- 移动端岗位池：`ui-acceptance-screenshots/mobile-jobs-light.png`
 
 重点参考：
 
