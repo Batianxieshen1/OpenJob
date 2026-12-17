@@ -8,9 +8,10 @@ import { LoadingState } from '@/components/ui/Loading'
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog'
 import { useToast } from '@/components/ui/ToastProvider'
 import { extractApiError } from '@/lib/api'
-import { FileText, MessageCircle, Radar } from 'lucide-react'
+import { FileText, MessageCircle, Radar, ShieldCheck } from 'lucide-react'
 import { RunsPanel } from '@/components/monitor/RunsPanel'
 import { DeliveryLogPanel } from '@/components/monitor/DeliveryLogPanel'
+import { DoctorPanel } from '@/components/monitor/DoctorPanel'
 import { parseHistoryDetail } from '@/lib/historyDetail'
 import { getActionLabel } from '@/lib/status'
 
@@ -213,9 +214,18 @@ function MonitorExecutionView({ history, refresh }: { history: HistoryItem[]; re
             <h1 className="t-h1 hidden lg:block">监测执行</h1>
             <p className="mt-1 text-[13px] text-muted">处理监测发现的 HR 问题、回复建议和结果；需要时也可以手动跑一轮监测。</p>
           </div>
-          <Button variant="secondary" size="sm" disabled={startingMonitor} onClick={() => void startMonitorRound()}>
-            {startingMonitor ? '启动中…' : '手动跑一轮监测'}
-          </Button>
+          <div className="flex flex-wrap items-center gap-2">
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={() => document.getElementById('monitor-doctor-panel')?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
+            >
+              <ShieldCheck className="mr-1 h-4 w-4 text-primary" />系统体检
+            </Button>
+            <Button variant="secondary" size="sm" disabled={startingMonitor} onClick={() => void startMonitorRound()}>
+              {startingMonitor ? '启动中…' : '手动跑一轮监测'}
+            </Button>
+          </div>
         </div>
         <div className="mb-4 flex flex-wrap gap-2" role="tablist" aria-label="监测记录分类">
           {[
@@ -370,6 +380,7 @@ function MonitorExecutionView({ history, refresh }: { history: HistoryItem[]; re
           )}
         </div>
       </div>
+      <DoctorPanel />
       <RunsPanel />
       <DeliveryLogPanel />
 

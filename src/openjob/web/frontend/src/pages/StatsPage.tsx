@@ -1,11 +1,13 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useNavigate, useSearchParams } from 'react-router-dom'
 import { PieChart, Pie, Cell, ResponsiveContainer, Tooltip } from 'recharts'
 import { Building2, GraduationCap, MapPin, Wallet, BarChart3 } from 'lucide-react'
 import { EmptyState } from '@/components/ui/EmptyState'
 import { cn } from '@/lib/utils'
 import { CompanyAvatar } from '@/components/jobs/CompanyAvatar'
 import { useIsDarkTheme } from '@/components/brand/Brand'
+import { WeeklyReportPanel } from '@/components/stats/WeeklyReportPanel'
+import { GreetingEffectivenessPanel } from '@/components/stats/GreetingEffectivenessPanel'
 
 interface NameCount {
   name: string
@@ -213,6 +215,7 @@ function ModuleCard({ title, hint, children, className }: { title: string; hint?
 }
 
 type Scope = 'all' | 'pass' | 'filtered'
+type StatsTab = 'market' | 'weekly' | 'greeting'
 
 const SCOPE_LABELS: Record<Scope, string> = {
   all: '全部岗位',
@@ -220,8 +223,23 @@ const SCOPE_LABELS: Record<Scope, string> = {
   filtered: '已过滤岗位',
 }
 
+const TAB_LABELS: Record<StatsTab, string> = {
+  market: '市场画像',
+  weekly: '求职周报',
+  greeting: '招呼语洞察',
+}
+
 export default function StatsPage() {
   const navigate = useNavigate()
+  const [searchParams, setSearchParams] = useSearchParams()
+  const rawTab = searchParams.get('tab')
+  const activeTab: StatsTab = rawTab === 'weekly' || rawTab === 'greeting' ? rawTab : 'market'
+  const setActiveTab = (tab: StatsTab) => {
+    const next = new URLSearchParams(searchParams)
+    if (tab === 'market') next.delete('tab')
+    else next.set('tab', tab)
+    setSearchParams(next, { replace: true })
+  }
   const [scope, setScope] = useState<Scope>('all')
   const fetchSeqRef = useRef(0)
   const [stats, setStats] = useState<MarketStats | null>(null)
@@ -293,6 +311,75 @@ export default function StatsPage() {
     return parts.length > 0 ? `${parts.join('；')}。` : ''
   }, [stats, scope])
 
+  const headerTabs = (
+    <div className="flex flex-wrap items-center gap-2">
+      <div className="flex items-center gap-1 rounded-full border border-card-border bg-card p-1" role="tablist" aria-label="分析视图">
+        {(Object.keys(TAB_LABELS) as StatsTab[]).map(key => (
+          <button
+            key={key}
+            type="button"
+            role="tab"
+            aria-selected={activeTab === key}
+            onClick={() => setActiveTab(key)}
+            className={cn(
+              'rounded-full px-3.5 py-1.5 text-xs font-semibold transition-soft',
+              activeTab === key ? 'bg-primary text-white shadow-pop' : 'text-muted hover:text-foreground'
+            )}
+          >
+            {TAB_LABELS[key]}
+          </button>
+        ))}
+      </div>
+      {activeTab === 'market' && (
+        <div className="flex items-center gap-1 rounded-full border border-card-border bg-card p-1" role="group" aria-label="统计范围">
+          {(Object.keys(SCOPE_LABELS) as Scope[]).map(key => (
+            <button
+              key={key}
+              type="button"
+              onClick={() => setScope(key)}
+              className={cn(
+                'rounded-full px-3.5 py-1.5 text-xs font-semibold transition-soft',
+                scope === key ? 'bg-ink text-shell' : 'text-muted hover:text-foreground'
+              )}
+            >
+              {SCOPE_LABELS[key]}
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  )
+
+  if (activeTab === 'weekly') {
+    return (
+      <div className="rise-in mx-auto max-w-[1440px] space-y-4">
+        <header className="flex flex-wrap items-end justify-between gap-3">
+          <div>
+            <h1 className="t-h1 hidden lg:block">市场分析</h1>
+            <p className="mt-1 text-[13px] text-muted">每周投递漏斗复盘、环比变化与待办清单，确认后可归档为 Markdown / Obsidian 笔记。</p>
+          </div>
+          {headerTabs}
+        </header>
+        <WeeklyReportPanel />
+      </div>
+    )
+  }
+
+  if (activeTab === 'greeting') {
+    return (
+      <div className="rise-in mx-auto max-w-[1440px] space-y-4">
+        <header className="flex flex-wrap items-end justify-between gap-3">
+          <div>
+            <h1 className="t-h1 hidden lg:block">市场分析</h1>
+            <p className="mt-1 text-[13px] text-muted">按招呼语字数与句式统计 HR 回复情况，辅助调优开场风格。</p>
+          </div>
+          {headerTabs}
+        </header>
+        <GreetingEffectivenessPanel />
+      </div>
+    )
+  }
+
   if (loading) {
     return (
       <div className="rise-in mx-auto max-w-[1440px] space-y-4">
@@ -309,7 +396,14 @@ export default function StatsPage() {
 
   if (error) {
     return (
-      <div className="rise-in mx-auto max-w-[1440px]">
+      <div className="rise-in mx-auto max-w-[1440px] space-y-4">
+        <header className="flex flex-wrap items-end justify-between gap-3">
+          <div>
+            <h1 className="t-h1 hidden lg:block">市场分析</h1>
+            <p className="mt-1 text-[13px] text-muted">基于{SCOPE_LABELS[scope]}的市场画像，随每轮采集自动更新。</p>
+          </div>
+          {headerTabs}
+        </header>
         <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-card border border-danger/40 bg-danger/5 px-4 py-3 text-sm text-danger">
           <span>{error}</span>
           <button
@@ -332,21 +426,7 @@ export default function StatsPage() {
             <h1 className="t-h1 hidden lg:block">市场分析</h1>
             <p className="mt-1 text-[13px] text-muted">基于{SCOPE_LABELS[scope]}的市场画像，随每轮采集自动更新。</p>
           </div>
-          <div className="flex items-center gap-1 rounded-full border border-card-border bg-card p-1" role="group" aria-label="统计范围">
-            {(Object.keys(SCOPE_LABELS) as Scope[]).map(key => (
-              <button
-                key={key}
-                type="button"
-                onClick={() => setScope(key)}
-                className={cn(
-                  'rounded-full px-3.5 py-1.5 text-xs font-semibold transition-soft',
-                  scope === key ? 'bg-ink text-shell' : 'text-muted hover:text-foreground'
-                )}
-              >
-                {SCOPE_LABELS[key]}
-              </button>
-            ))}
-          </div>
+          {headerTabs}
         </header>
         <EmptyState
           icon={BarChart3}
@@ -375,21 +455,7 @@ export default function StatsPage() {
             基于{SCOPE_LABELS[scope]}（{stats.total} 个）的市场画像，随每轮采集自动更新。
           </p>
         </div>
-        <div className="flex items-center gap-1 rounded-full border border-card-border bg-card p-1" role="group" aria-label="统计范围">
-          {(Object.keys(SCOPE_LABELS) as Scope[]).map(key => (
-            <button
-              key={key}
-              type="button"
-              onClick={() => setScope(key)}
-              className={cn(
-                'rounded-full px-3.5 py-1.5 text-xs font-semibold transition-soft',
-                scope === key ? 'bg-ink text-shell' : 'text-muted hover:text-foreground'
-              )}
-            >
-              {SCOPE_LABELS[key]}
-            </button>
-          ))}
-        </div>
+        {headerTabs}
       </header>
 
       {/* 结论卡 */}

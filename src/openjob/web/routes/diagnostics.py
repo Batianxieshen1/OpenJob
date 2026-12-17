@@ -199,4 +199,61 @@ def register(app, srv) -> dict:
 		except Exception as e:
 			return srv._json_response({"ok": False, "error": str(e)}, 500)
 
+	@app.route("/api/diagnostics/doctor")
+	def api_diagnostics_doctor():
+		"""Web 端一键系统体检（复用 openjob doctor 全部检查项，只读零写入）。"""
+		from datetime import datetime
+
+		from openjob.diagnostics import FAIL, PASS, WARN, run_doctor
+
+		try:
+			try:
+				config = srv.load_config(srv.CONFIG_PATH)
+			except Exception:
+				config = {}
+			items = run_doctor(srv.BASE_DIR, config if isinstance(config, dict) else {})
+			summary = {
+				"total": len(items),
+				"pass": sum(1 for item in items if item.get("status") == PASS),
+				"warn": sum(1 for item in items if item.get("status") == WARN),
+				"fail": sum(1 for item in items if item.get("status") == FAIL),
+			}
+			return srv._api_envelope({
+				"checked_at": datetime.now().isoformat(timespec="seconds"),
+				"summary": summary,
+				"items": items,
+			})
+		except Exception as e:
+			return srv._api_error("DOCTOR_FAILED", str(e), status_code=500)
+
+	@app.route("/api/diagnostics/package", method="POST")
+	def api_diagnostics_package():
+		"""导出脱敏诊断包（zip，默认不含简历/密钥/Cookie/日志）。"""
+		from datetime import datetime
+
+		from openjob.diagnostics import build_diagnostic_package
+
+		try:
+			body = srv._parse_json_object()
+		except ValueError as exc:
+			return srv._api_error("INVALID_REQUEST", str(exc), status_code=400)
+		include_logs = bool(body.get("include_logs", False))
+		try:
+			try:
+				config = srv.load_config(srv.CONFIG_PATH)
+			except Exception:
+				config = {}
+			payload = build_diagnostic_package(
+				srv.BASE_DIR,
+				config if isinstance(config, dict) else {},
+				include_logs=include_logs,
+			)
+			filename = f"openjob-diagnostic-{datetime.now().strftime('%Y%m%d')}.zip"
+			response.content_type = "application/zip"
+			response.set_header("Content-Disposition", f'attachment; filename="{filename}"')
+			response.set_header("Cache-Control", "no-store")
+			return payload
+		except Exception as e:
+			return srv._api_error("DIAGNOSTIC_PACKAGE_FAILED", str(e), status_code=500)
+
 	return {"health": health}
