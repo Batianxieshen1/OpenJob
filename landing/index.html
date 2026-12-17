@@ -1816,11 +1816,11 @@ safe(function () {
 /* 界面一览：标签页 + 点开大图 */
 safe(function () {
   var SHOTS = [
-    { src: 'img/workbench-night.jpg', url: '127.0.0.1:8686', title: '工作台 · 绛夜主题', desc: '今日待办、投递额度、求职流程进度，打开就能读完。' },
-    { src: 'img/job-pool.jpg', url: '127.0.0.1:8686/jobs', title: '岗位池 · 晨刊主题', desc: '采集入库的岗位按 AI 评分排序，评分理由逐条可见。' },
-    { src: 'img/confirm-queue.jpg', url: '127.0.0.1:8686/confirm', title: '投递确认 · 人工闸门', desc: 'AI 只建议，你拍板：逐条放行才可能发出。' },
-    { src: 'img/market-analysis.jpg', url: '127.0.0.1:8686/stats', title: '市场分析', desc: '每轮采集自动更新城市 / 薪资 / 学历分布与市场结论。' },
-    { src: 'img/resume-workbench.jpg', url: '127.0.0.1:8686/resume', title: '简历工作台', desc: '三步流程：底稿 → 选岗 → 按 JD 改写导出。' },
+    { src: 'img/workbench-night.jpg', url: '127.0.0.1:8686', title: '工作台 · 绛夜主题', desc: '今日待办、投递额度、近 7 日趋势与 Ctrl+K 全局快捷指令，打开就能读完。' },
+    { src: 'img/job-pool.jpg', url: '127.0.0.1:8686/jobs', title: '岗位池 · 晨刊主题', desc: '快捷场景视角一键切换，可保存自定义筛选，AI 评分与来源渠道一目了然。' },
+    { src: 'img/confirm-queue.jpg', url: '127.0.0.1:8686/confirm', title: '投递确认 · 双栏沉浸分拣', desc: '宽屏左列表 + 右吸顶详情，配合 J/K/Space/R 零弹窗拍板，AI 只建议、你放行。' },
+    { src: 'img/market-analysis.jpg', url: '127.0.0.1:8686/stats', title: '市场分析', desc: '每轮采集自动更新城市 / 薪资 / 学历分布、技能词频与市场结论。' },
+    { src: 'img/resume-workbench.jpg', url: '127.0.0.1:8686/resume', title: '简历工作台 · 行内 Diff 审阅', desc: '字符级增删高亮、一页式字数预算提醒、单块行内微调与实时预览导出。' },
     { src: 'img/demo-flow.gif', url: 'openjob · 主流程', title: '主流程演示', desc: '工作台 → 岗位池 → 投递确认闸门，一段动图看完。' }
   ];
   var tabs = Array.prototype.slice.call(document.querySelectorAll('.shot-tab'));
