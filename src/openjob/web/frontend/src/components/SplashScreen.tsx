@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useIsDarkTheme } from './brand/Brand'
+import { getDailyGreeting } from '@/lib/dailyGreetings'
 
 export interface SplashScreenProps {
   /** 揭幕（光刃劈开双扉）开始的瞬间触发，用于驱动背后工作台立体推进 */
@@ -8,6 +9,8 @@ export interface SplashScreenProps {
   onDone: () => void
   /** 手动重播时为 true（提示文案微调） */
   replaying?: boolean
+  /** 日签偏移量：首次打开为 0（当日专属日签），手动重播时递增可依次翻阅不同语句 */
+  quoteOffset?: number
 }
 
 interface EmberParticle {
@@ -301,7 +304,7 @@ function useCinematicCanvas(isDark: boolean, shockwaveAtRef: React.MutableRefObj
  *  - 4 幕精密节奏：纸飞机沿流光弧线破空落位并扩散冲击波 → OPENJOB 衬线聚拢与双栏细线 → 核心宣言与 4 节点刻度条从容定格 → 光刃横劈双扉 + 纸飞机右上起飞 + 工作台立体推进
  *  - 全程 ~2.45s；点击任意处或按 Esc / Space / Enter 立即快进至光刃启扉，绝不拖延
  *  - prefers-reduced-motion 用户由 App 层直接跳过且 CSS 侧同样静态兜底 */
-export function SplashScreen({ onRevealStart, onDone, replaying = false }: SplashScreenProps) {
+export function SplashScreen({ onRevealStart, onDone, replaying = false, quoteOffset = 0 }: SplashScreenProps) {
   const isDark = useIsDarkTheme()
   const [phase, setPhase] = useState<'intro' | 'slash' | 'reveal'>('intro')
   // 560ms：纸飞机精准落位悬停瞬间触发机心扩散冲击波
@@ -313,6 +316,7 @@ export function SplashScreen({ onRevealStart, onDone, replaying = false }: Splas
   onRevealStartRef.current = onRevealStart
 
   const editionDate = useMemo(() => formatEditionDate(), [])
+  const greeting = useMemo(() => getDailyGreeting(new Date(), quoteOffset), [quoteOffset])
   const timersRef = useRef<number[]>([])
   const revealedRef = useRef(false)
   const finishedRef = useRef(false)
@@ -348,8 +352,8 @@ export function SplashScreen({ onRevealStart, onDone, replaying = false }: Splas
   )
 
   useEffect(() => {
-    // 1720ms：在全部文案与 4 节点从容定格 ~550ms 后，自动触发光刃劈幕 → 双扉拉开 → 推入工作台
-    const tReveal = window.setTimeout(() => triggerReveal(false), 1720)
+    // 2120ms：留足约 1 秒从容读完今日晨刊问候与寄语后，自动触发光刃劈幕 → 双扉拉开 → 推入工作台
+    const tReveal = window.setTimeout(() => triggerReveal(false), 2120)
     timersRef.current.push(tReveal)
 
     const onPointerDown = () => triggerReveal(true)
@@ -397,7 +401,7 @@ export function SplashScreen({ onRevealStart, onDone, replaying = false }: Splas
         <div className="splash-chrome splash-chrome-bl">
           <span>{editionDate.cn}</span>
           <span className="splash-chrome-sep">·</span>
-          <span>数据本地自持</span>
+          <span>AI 只建议，你拍板</span>
         </div>
         <div className="splash-chrome splash-chrome-br">
           <span>{replaying ? '重播预览 · 点击或按 Esc 返回' : '点击任意处或按 Esc 立即进入'}</span>
@@ -500,20 +504,28 @@ export function SplashScreen({ onRevealStart, onDone, replaying = false }: Splas
           {/* 报刊双栏细线（呼应工作台 .rule-double） */}
           <div aria-hidden className="splash-double-rule" />
 
-          {/* 纯净克制的衬线主宣言：去掉印章，以一颗微光朱砂句点作极简收笔 */}
-          <p className="splash-motto mt-5">
-            <span className="splash-motto-soft">AI 只建议，</span>
-            <span className="splash-motto-strong">你拍板</span>
+          {/* 时段问候 + 当年晨刊日签期号 */}
+          <div className="splash-greeting-meta mt-5">
+            <span className="splash-greeting-salutation">{greeting.salutation}</span>
+            <span className="splash-greeting-sep" aria-hidden>·</span>
+            <span>每日晨签</span>
+            <span className="splash-greeting-sep" aria-hidden>·</span>
+            <span className="splash-greeting-issue">{greeting.issueCode}</span>
+          </div>
+
+          {/* 每日不重样的晨刊求职寄语（句末以一颗微光朱砂圆点极简收笔） */}
+          <p className="splash-motto mt-2.5">
+            <span className="splash-motto-strong">{greeting.quote}</span>
             <span className="splash-motto-dot" aria-hidden />
           </p>
 
-          {/* 精简瑞士精表风四节点工序轨：680ms - 1060ms 全部亮齐，留足从容欣赏时间 */}
+          {/* 精简瑞士精表风四节点工序轨：760ms - 1060ms 全部亮齐，留足从容阅读时间 */}
           <div className="splash-pipeline mt-7 flex items-center justify-center" aria-hidden>
             {PIPELINE_STEPS.map((step, idx) => (
               <div
                 key={step.code}
                 className={`splash-node ${'highlight' in step && step.highlight ? 'is-highlight' : ''}`}
-                style={{ animationDelay: `${680 + idx * 95}ms` }}
+                style={{ animationDelay: `${760 + idx * 95}ms` }}
               >
                 <span className="splash-node-pip" />
                 <span className="splash-node-code">{step.code}</span>

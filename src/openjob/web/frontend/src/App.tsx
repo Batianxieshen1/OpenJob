@@ -199,6 +199,7 @@ export default function App() {
           <SplashScreen
             key={splashKey}
             replaying={splashReplay}
+            quoteOffset={splashKey}
             onRevealStart={handleSplashRevealStart}
             onDone={handleSplashDone}
           />
