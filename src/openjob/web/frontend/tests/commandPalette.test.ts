@@ -14,6 +14,9 @@ describe('commandPalette', () => {
     const byAction = filterCommands(STATIC_COMMANDS, 'dark theme')
     assert.ok(byAction.some(item => item.actionId === 'toggle-theme'))
 
+    const bySplash = filterCommands(STATIC_COMMANDS, '开屏 splash')
+    assert.ok(bySplash.some(item => item.actionId === 'replay-splash'))
+
     const byMultiToken = filterCommands(STATIC_COMMANDS, '发送 失败')
     assert.ok(byMultiToken.some(item => item.route === '/jobs?status=error'))
 

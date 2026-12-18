@@ -67,7 +67,7 @@ function AnimatedRoutes() {
 
 export default function App() {
   // 每日一次的开机画面（当天第二次起、刷新、reduced-motion 均不播）；
-  // URL 带 ?splash=1 时无视当日记录强制播放（演示/验收用）
+  // URL 带 ?splash=1 时无视当日记录强制播放（演示/验收用）；也可通过 Ctrl+K 指令面板随时重播
   const [splash, setSplash] = useState(() => {
     try {
       if (new URLSearchParams(window.location.search).get('splash') === '1') {
@@ -82,6 +82,9 @@ export default function App() {
       return false
     }
   })
+  const [splashRevealing, setSplashRevealing] = useState(false)
+  const [splashReplay, setSplashReplay] = useState(false)
+  const [splashKey, setSplashKey] = useState(0)
 
   // 首次使用向导：未完成过且本地没有标记时自动打开；Header 的帮助按钮可随时重开
   const [onboardingOpen, setOnboardingOpen] = useState(false)
@@ -113,8 +116,19 @@ export default function App() {
 
   useEffect(() => {
     const openWizard = () => setOnboardingOpen(true)
+    const replaySplash = () => {
+      if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return
+      setSplashRevealing(false)
+      setSplashReplay(true)
+      setSplashKey((k) => k + 1)
+      setSplash(true)
+    }
     window.addEventListener('openjob-open-onboarding', openWizard)
-    return () => window.removeEventListener('openjob-open-onboarding', openWizard)
+    window.addEventListener('openjob-replay-splash', replaySplash)
+    return () => {
+      window.removeEventListener('openjob-open-onboarding', openWizard)
+      window.removeEventListener('openjob-replay-splash', replaySplash)
+    }
   }, [])
 
   // 左侧栏/顶栏不是滚动容器；滚轮落在这些区域时，把滚动转发给主内容区。
@@ -166,7 +180,14 @@ export default function App() {
     }
   }
 
-  const handleSplashDone = useCallback(() => setSplash(false), [])
+  const handleSplashRevealStart = useCallback(() => setSplashRevealing(true), [])
+  const handleSplashDone = useCallback(() => {
+    setSplash(false)
+    setSplashRevealing(false)
+    setSplashReplay(false)
+  }, [])
+
+  const shellSplashClass = splash ? (splashRevealing ? 'app-shell-emerge' : 'app-shell-standby') : ''
 
   return (
     <ToastProvider>
@@ -174,13 +195,25 @@ export default function App() {
         <a href="#main-content" className="skip-link">
           跳过导航，前往主内容
         </a>
-        {splash && <SplashScreen onDone={handleSplashDone} />}
+        {splash && (
+          <SplashScreen
+            key={splashKey}
+            replaying={splashReplay}
+            onRevealStart={handleSplashRevealStart}
+            onDone={handleSplashDone}
+          />
+        )}
         {!splash && (
           <OnboardingWizard open={onboardingOpen} onClose={closeOnboarding} />
         )}
         {/* 浅灰画布上的悬浮 App Shell：大圆角 + 柔和投影（桌面）；移动端贴边全幅 */}
-        <div className="h-dvh bg-canvas p-0 text-foreground sm:p-4 lg:p-6">
-          <div className="app-shell mx-auto flex h-full max-w-[1560px] overflow-hidden rounded-none bg-shell shadow-shell sm:rounded-shell">
+        <div
+          aria-hidden={splash && !splashRevealing ? true : undefined}
+          className="h-dvh bg-canvas p-0 text-foreground sm:p-4 lg:p-6"
+        >
+          <div
+            className={`app-shell mx-auto flex h-full max-w-[1560px] overflow-hidden rounded-none bg-shell shadow-shell sm:rounded-shell ${shellSplashClass}`}
+          >
             <Sidebar />
             <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
               <Header />

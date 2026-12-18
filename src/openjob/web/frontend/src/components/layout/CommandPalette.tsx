@@ -126,6 +126,8 @@ export function CommandPalette() {
       window.dispatchEvent(new Event('openjob-toggle-theme'))
     } else if (item.actionId === 'open-onboarding') {
       window.dispatchEvent(new Event('openjob-open-onboarding'))
+    } else if (item.actionId === 'replay-splash') {
+      window.dispatchEvent(new Event('openjob-replay-splash'))
     }
   }, [navigate])
 

@@ -8,7 +8,7 @@ export interface CommandItem {
   keywords?: string[]
   shortcut?: string
   route?: string
-  actionId?: 'toggle-theme' | 'open-onboarding'
+  actionId?: 'toggle-theme' | 'open-onboarding' | 'replay-splash'
   jobId?: string
   badge?: string
 }
@@ -133,6 +133,14 @@ export const STATIC_COMMANDS: CommandItem[] = [
     subtitle: '重新检查浏览器、AI 连接与简历底稿',
     keywords: ['help', 'onboarding', 'wizard', '向导', '帮助', '引导'],
     actionId: 'open-onboarding',
+  },
+  {
+    id: 'act-replay-splash',
+    group: 'action',
+    title: '重播今日开屏动画',
+    subtitle: '再次播放「朱砂启封 · 光刃启扉」入场动画',
+    keywords: ['splash', 'intro', 'boot', '开屏', '启动页', '动画', '重播'],
+    actionId: 'replay-splash',
   },
 ]
 
