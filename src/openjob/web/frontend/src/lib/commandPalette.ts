@@ -138,7 +138,7 @@ export const STATIC_COMMANDS: CommandItem[] = [
     id: 'act-replay-splash',
     group: 'action',
     title: '重播今日开屏动画',
-    subtitle: '再次播放「朱砂启封 · 光刃启扉」入场动画',
+    subtitle: '再次播放「破空启扉」双主题入场动画',
     keywords: ['splash', 'intro', 'boot', '开屏', '启动页', '动画', '重播'],
     actionId: 'replay-splash',
   },

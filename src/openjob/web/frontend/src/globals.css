@@ -418,10 +418,10 @@ body::after {
   }
 }
 
-/* ── 每日开机画面（SplashScreen · 朱砂启封 / 光刃启扉）：
+/* ── 每日开机画面（SplashScreen · 破空启扉 / 双主题电影级入场）：
       原生适配「晨刊暖纸 / 绛夜深墨」双主题，零闪屏割裂；
-      4 幕时序：纸飞机折痕描边 → OPENJOB 衬线聚拢 + 朱砂方印「启」冲击波 → 四道工序光脉 → 光刃劈幕 + 双扉启开 + 工作台立体推进。
-      遵循 modern-web-guidance：仅动画 transform/opacity 等合成器属性，使用 linear() 物理弹簧（附 cubic-bezier 降级），
+      4 幕节奏：纸飞机沿流光弧线破空飞入悬停并扩散机心波纹 → OPENJOB 衬线聚拢与双栏细线 → 核心宣言与精简 4 节点刻度从容定格 → 三层光刃劈幕 + 纸飞机右上起飞 + 双扉携报头启开 + 工作台立体推进。
+      遵循 modern-web-guidance：仅动画 transform/opacity 等合成器属性，使用 linear() 物理弹簧（附 cubic-bezier 与 @supports 降级），
       且全部动画包裹在 prefers-reduced-motion: no-preference 内确保减弱动态用户安全可读。 ── */
 .splash-root {
   --sp-bg-a: #f7f2e7;
@@ -432,18 +432,20 @@ body::after {
   --sp-ink-soft: rgb(28 26 22 / 0.62);
   --sp-ink-faint: rgb(28 26 22 / 0.36);
   --sp-accent: #c23a28;
-  --sp-gold: #c98632;
-  --sp-grid: rgb(138 114 88 / 0.09);
-  --sp-door-edge: rgb(194 58 40 / 0.65);
+  --sp-gold: #d6943c;
+  --sp-dot: rgb(120 96 72 / 0.18);
+  --sp-door-edge: rgb(194 58 40 / 0.85);
+  --sp-slash-core: #fff6e6;
+  --sp-bloom: rgb(255 244 226 / 0.22);
   --sp-pill-bg: rgb(194 58 40 / 0.08);
   --sp-pill-border: rgb(194 58 40 / 0.24);
   --sp-spring-soft: linear(
-    0, 0.012 1%, 0.05 2.2%, 0.21 5%, 0.72 13%, 0.98 19%, 1.09 24%, 1.11 27%,
-    1.09 31%, 1.02 39%, 0.985 47%, 0.992 58%, 1.004 72%, 0.999 86%, 1
+    0, 0.012 1%, 0.05 2.2%, 0.21 5%, 0.72 13%, 0.98 19%, 1.07 24%, 1.08 27%,
+    1.06 31%, 1.01 39%, 0.99 47%, 0.995 58%, 1.002 72%, 1 86%, 1
   );
-  --sp-spring-stamp: linear(
-    0, 0.03 1.4%, 0.14 3.2%, 0.56 7.5%, 1.04 13.5%, 1.18 17.5%, 1.16 21%,
-    1.04 27%, 0.95 34%, 0.96 41%, 1.02 51%, 1.01 62%, 0.996 76%, 1
+  --sp-spring-pop: linear(
+    0, 0.03 1.4%, 0.14 3.2%, 0.56 7.5%, 1.04 13.5%, 1.15 17.5%, 1.13 21%,
+    1.03 27%, 0.96 34%, 0.97 41%, 1.01 51%, 1.005 62%, 0.998 76%, 1
   );
   color: var(--sp-ink);
   cursor: pointer;
@@ -459,8 +461,10 @@ body::after {
   --sp-ink-faint: rgb(244 236 228 / 0.36);
   --sp-accent: #e45238;
   --sp-gold: #f0bc72;
-  --sp-grid: rgb(244 226 210 / 0.045);
-  --sp-door-edge: rgb(240 166 104 / 0.78);
+  --sp-dot: rgb(244 226 210 / 0.11);
+  --sp-door-edge: rgb(240 166 104 / 0.85);
+  --sp-slash-core: #ffe9be;
+  --sp-bloom: rgb(228 96 64 / 0.16);
   --sp-pill-bg: rgb(228 82 56 / 0.14);
   --sp-pill-border: rgb(228 82 56 / 0.36);
 }
@@ -488,18 +492,29 @@ body::after {
   bottom: 0;
   background-position: center bottom;
 }
-/* 双扉内沿光刃边线（平时隐没，启扉瞬间化作朱砂暖金刀锋） */
+/* 双扉内沿三层锋芒刀锋边线：晨刊与绛夜皆锋利耀眼 */
 .splash-door-top::after,
 .splash-door-bottom::before {
   content: '';
   position: absolute;
   left: 0;
   right: 0;
-  height: 2px;
-  background: linear-gradient(90deg, transparent 2%, var(--sp-accent) 22%, var(--sp-gold) 50%, var(--sp-accent) 78%, transparent 98%);
+  height: 2.5px;
+  background: linear-gradient(
+    90deg,
+    transparent 1%,
+    var(--sp-accent) 18%,
+    var(--sp-gold) 44%,
+    var(--sp-slash-core) 50%,
+    var(--sp-gold) 56%,
+    var(--sp-accent) 82%,
+    transparent 99%
+  );
   opacity: 0;
-  box-shadow: 0 0 22px var(--sp-door-edge);
-  transition: opacity 120ms ease-out;
+  box-shadow:
+    0 0 12px var(--sp-door-edge),
+    0 0 32px rgb(194 58 40 / 0.42);
+  transition: opacity 110ms ease-out;
 }
 .splash-door-top::after {
   bottom: 0;
@@ -512,53 +527,62 @@ body::after {
   opacity: 1;
 }
 .splash-root.is-revealing .splash-door-top {
-  box-shadow: 0 24px 64px rgb(28 16 12 / 0.24);
+  box-shadow: 0 26px 68px rgb(28 16 12 / 0.28);
 }
 .splash-root.is-revealing .splash-door-bottom {
-  box-shadow: 0 -24px 64px rgb(28 16 12 / 0.24);
+  box-shadow: 0 -26px 68px rgb(28 16 12 / 0.28);
 }
 .splash-root[data-theme='dark'].is-revealing .splash-door-top {
-  box-shadow: 0 28px 72px rgb(0 0 0 / 0.62);
+  box-shadow: 0 28px 72px rgb(0 0 0 / 0.66);
 }
 .splash-root[data-theme='dark'].is-revealing .splash-door-bottom {
-  box-shadow: 0 -28px 72px rgb(0 0 0 / 0.62);
+  box-shadow: 0 -28px 72px rgb(0 0 0 / 0.66);
 }
 
 .splash-stage-canvas {
   z-index: 2;
-  transition: opacity 240ms ease-out;
+  transition: opacity 220ms ease-out;
 }
-.splash-paper-grid {
+/* 精密微点阵背景（替代硬线方格，通透高级且不显草稿本感） */
+.splash-dot-matrix {
   z-index: 2;
-  background-image:
-    linear-gradient(var(--sp-grid) 1px, transparent 1px),
-    linear-gradient(90deg, var(--sp-grid) 1px, transparent 1px);
-  background-size: 44px 44px;
-  mask-image: radial-gradient(72% 72% at 50% 48%, #000 32%, transparent 100%);
-  -webkit-mask-image: radial-gradient(72% 72% at 50% 48%, #000 32%, transparent 100%);
+  background-image: radial-gradient(circle, var(--sp-dot) 1px, transparent 1px);
+  background-size: 32px 32px;
+  mask-image: radial-gradient(70% 70% at 50% 48%, #000 24%, transparent 96%);
+  -webkit-mask-image: radial-gradient(70% 70% at 50% 48%, #000 24%, transparent 96%);
   transition: opacity 220ms ease-out;
 }
 
-/* 中央光刃：揭幕前一帧从中心向左右满屏劈开，随即消散 */
+/* 揭幕瞬间的极温和晨光透光（单次舒展渐隐，绝无刺眼白闪） */
+.splash-portal-bloom {
+  z-index: 15;
+  background: radial-gradient(72vw 26vh at 50% 50%, var(--sp-bloom), transparent 72%);
+  opacity: 0;
+  transform: scaleY(0.2);
+}
+
+/* 中央三层炽光刃：揭幕前一帧从中心向左右满屏劈开，随即消散 */
 .splash-horizon-slash {
   position: absolute;
   left: 0;
   right: 0;
   top: 50%;
-  height: 2px;
-  margin-top: -1px;
+  height: 3px;
+  margin-top: -1.5px;
   z-index: 20;
   background: linear-gradient(
     90deg,
     transparent 0%,
-    var(--sp-accent) 18%,
-    #ffd798 50%,
-    var(--sp-accent) 82%,
+    var(--sp-accent) 16%,
+    var(--sp-gold) 42%,
+    var(--sp-slash-core) 50%,
+    var(--sp-gold) 58%,
+    var(--sp-accent) 84%,
     transparent 100%
   );
   box-shadow:
-    0 0 16px var(--sp-door-edge),
-    0 0 42px rgb(228 82 56 / 0.45);
+    0 0 14px var(--sp-door-edge),
+    0 0 42px rgb(228 82 56 / 0.55);
   transform: scaleX(0);
   opacity: 0;
 }
@@ -699,44 +723,43 @@ body::after {
   background: linear-gradient(90deg, transparent 8%, var(--sp-ink-faint) 50%, transparent 92%);
 }
 
-/* 品牌铁律 + 朱砂方印「启」 */
+/* 纯净衬线主宣言：去掉印章，以一颗微光朱砂圆点极简收笔 */
 .splash-motto {
+  display: inline-flex;
+  align-items: baseline;
   font-family: 'Noto Serif SC', 'Source Han Serif SC', 'STZhongsong', 'SimSun', serif;
-  font-size: clamp(1.1rem, 2vw, 1.42rem);
+  font-size: clamp(1.12rem, 2.05vw, 1.44rem);
   font-weight: 700;
-  letter-spacing: 0.12em;
+  letter-spacing: 0.14em;
   line-height: 1.3;
 }
 .splash-motto-soft { color: var(--sp-ink-soft); }
 .splash-motto-strong { color: var(--sp-ink); }
-
-.splash-seal {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 30px;
-  height: 30px;
-  border-radius: 6px;
+.splash-motto-dot {
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  margin-left: 5px;
+  border-radius: 999px;
   background: var(--sp-accent);
-  color: #fffaf4;
-  font-family: 'Noto Serif SC', 'Source Han Serif SC', 'STZhongsong', serif;
-  font-size: 15px;
-  font-weight: 800;
-  letter-spacing: 0;
-  box-shadow:
-    inset 0 0 0 1.5px rgb(255 245 232 / 0.42),
-    0 6px 18px rgb(194 58 40 / 0.36);
-  transform-origin: center;
-  will-change: transform, opacity;
+  box-shadow: 0 0 12px var(--sp-door-edge);
+  transform: translateY(-2px);
 }
 
-/* 四道工序精密光脉 */
+/* 精简瑞士精表风四节点工序轨 */
 .splash-node {
   display: inline-flex;
   align-items: center;
   gap: 6px;
   font-size: 12px;
   color: var(--sp-ink-soft);
+}
+.splash-node-pip {
+  width: 5px;
+  height: 5px;
+  border-radius: 999px;
+  background: var(--sp-ink-faint);
+  opacity: 0.7;
 }
 .splash-node-code {
   font-family: ui-monospace, 'Cascadia Mono', Consolas, monospace;
@@ -745,8 +768,13 @@ body::after {
   color: var(--sp-ink-faint);
 }
 .splash-node-label {
-  letter-spacing: 0.06em;
+  letter-spacing: 0.08em;
   white-space: nowrap;
+}
+.splash-node.is-highlight .splash-node-pip {
+  background: var(--sp-accent);
+  opacity: 1;
+  box-shadow: 0 0 10px var(--sp-accent);
 }
 .splash-node.is-highlight .splash-node-code,
 .splash-node.is-highlight .splash-node-label {
@@ -754,9 +782,9 @@ body::after {
   font-weight: 700;
 }
 .splash-node-line {
-  width: 24px;
+  width: 26px;
   height: 1px;
-  margin: 0 10px;
+  margin: 0 12px;
   background: linear-gradient(90deg, var(--sp-ink-faint), transparent);
 }
 @media (max-width: 640px) {
@@ -766,65 +794,70 @@ body::after {
 /* 仅在允许动态效果时启用完整电影级时序动画，确保 prefers-reduced-motion 安全且终态清晰 */
 @media (prefers-reduced-motion: no-preference) {
   .splash-chrome {
-    animation: sp-chrome-in 520ms var(--ease-product) 140ms both;
+    animation: sp-chrome-in 480ms var(--ease-product) 120ms both;
+  }
+  /* 纸飞机从左下沿流光航迹连贯滑入中央悬停锁定 */
+  .splash-emblem {
+    animation:
+      sp-emblem-glide-in 640ms cubic-bezier(0.22, 1, 0.36, 1) 40ms both,
+      sp-fade-only 240ms ease-out 40ms both;
   }
   .splash-plane-outline {
-    animation: sp-plane-trace 560ms var(--ease-product) 40ms both;
+    animation: sp-plane-trace 540ms var(--ease-product) 60ms both;
   }
   .splash-plane-fold {
-    animation: sp-fold-trace 520ms var(--ease-product) 240ms both;
+    animation: sp-fold-trace 480ms var(--ease-product) 220ms both;
   }
   /* 物理弹簧仅用于 transform（不用于 opacity，避免过冲闪烁）；先给 cubic-bezier 兜底，再由 @supports 升级至 linear() */
   .splash-plane-fill {
     animation:
-      sp-plane-pop-scale 660ms cubic-bezier(0.34, 1.56, 0.64, 1) 240ms both,
-      sp-fade-only 260ms ease-out 240ms both;
+      sp-plane-pop-scale 620ms cubic-bezier(0.34, 1.56, 0.64, 1) 180ms both,
+      sp-fade-only 240ms ease-out 180ms both;
   }
   .splash-plane-core {
     animation:
       sp-core-pop 520ms cubic-bezier(0.34, 1.56, 0.64, 1) 420ms both,
-      sp-fade-only 220ms ease-out 420ms both;
+      sp-fade-only 200ms ease-out 420ms both;
   }
   .splash-char {
-    animation: sp-char-converge 540ms var(--ease-out-soft) var(--char-delay, 220ms) both;
+    animation: sp-char-converge 500ms var(--ease-out-soft) var(--char-delay, 240ms) both;
   }
   .splash-wordmark-sheen {
-    animation: sp-sheen-sweep 700ms var(--ease-product) 620ms both;
+    animation: sp-sheen-sweep 660ms var(--ease-product) 560ms both;
   }
   .splash-double-rule::before {
-    animation: sp-rule-expand 520ms var(--ease-out-soft) 480ms both;
+    animation: sp-rule-expand 480ms var(--ease-out-soft) 440ms both;
   }
   .splash-double-rule::after {
-    animation: sp-rule-expand 520ms var(--ease-out-soft) 560ms both;
+    animation: sp-rule-expand 480ms var(--ease-out-soft) 510ms both;
   }
   .splash-motto {
-    animation: sp-motto-rise 460ms var(--ease-product) 680ms both;
+    animation: sp-motto-rise 420ms var(--ease-product) 560ms both;
   }
-  /* 朱砂方印「启」：物理弹簧落印（scale/rotate 过冲回弹 + 独立单调 opacity） */
-  .splash-seal {
+  .splash-motto-dot {
     animation:
-      sp-seal-impact 620ms cubic-bezier(0.34, 1.56, 0.64, 1) 820ms both,
-      sp-fade-only 160ms ease-out 820ms both;
+      sp-core-pop 480ms cubic-bezier(0.34, 1.56, 0.64, 1) 760ms both,
+      sp-fade-only 180ms ease-out 760ms both;
   }
   @supports (animation-timing-function: linear(0, 1)) {
     .splash-plane-fill {
       animation-timing-function: var(--sp-spring-soft), ease-out;
     }
     .splash-plane-core,
-    .splash-seal {
-      animation-timing-function: var(--sp-spring-stamp), ease-out;
+    .splash-motto-dot {
+      animation-timing-function: var(--sp-spring-pop), ease-out;
     }
   }
-  .splash-root.is-stamped .splash-center {
-    animation: sp-micro-settle 240ms ease-out both;
-  }
   .splash-node {
-    animation: sp-node-in 380ms var(--ease-product) both;
+    animation: sp-node-in 340ms var(--ease-product) both;
   }
 
-  /* ── 第 4 幕高潮：光刃劈幕 → 纸飞机右上破空 → 双扉携报头一体启开 ── */
+  /* ── 第 4 幕高潮：三层光刃劈幕 → 纸飞机右上破空 → 双扉携报头一体启开 ── */
   .splash-root.is-slashing .splash-horizon-slash {
     animation: sp-horizon-slash 460ms cubic-bezier(0.16, 1, 0.3, 1) both;
+  }
+  .splash-root.is-slashing .splash-portal-bloom {
+    animation: sp-portal-bloom 520ms ease-out both;
   }
   .splash-root.is-slashing .splash-emblem {
     animation: sp-plane-takeoff 460ms cubic-bezier(0.55, 0, 0.25, 1) both;
@@ -837,7 +870,7 @@ body::after {
     transform: translate3d(0, -12px, 0) scale(1.03);
     opacity: 0;
   }
-  .splash-root.is-slashing .splash-paper-grid,
+  .splash-root.is-slashing .splash-dot-matrix,
   .splash-root.is-slashing .splash-stage-canvas {
     opacity: 0;
   }
@@ -845,20 +878,20 @@ body::after {
     pointer-events: none;
   }
   .splash-root.is-revealing .splash-door-top {
-    animation: sp-door-up 580ms cubic-bezier(0.76, 0, 0.24, 1) both;
+    animation: sp-door-up 590ms cubic-bezier(0.76, 0, 0.24, 1) both;
   }
   .splash-root.is-revealing .splash-door-bottom {
-    animation: sp-door-down 580ms cubic-bezier(0.76, 0, 0.24, 1) both;
+    animation: sp-door-down 590ms cubic-bezier(0.76, 0, 0.24, 1) both;
   }
 
   /* 底层工作台壳层联动：待命蓄势 → 随双扉启开明亮立体推进入画（完成后移除类，不残留 containing block） */
   .app-shell-standby {
-    transform: scale(0.95) translate3d(0, 10px, 0);
-    opacity: 0.62;
+    transform: scale(0.948) translate3d(0, 10px, 0);
+    opacity: 0.65;
     will-change: transform, opacity;
   }
   .app-shell-emerge {
-    animation: sp-shell-emerge 640ms cubic-bezier(0.16, 1, 0.3, 1) both;
+    animation: sp-shell-emerge 650ms cubic-bezier(0.16, 1, 0.3, 1) both;
     will-change: transform, opacity;
   }
 }
@@ -866,6 +899,11 @@ body::after {
 @keyframes sp-chrome-in {
   from { opacity: 0; transform: translate3d(0, 6px, 0); }
   to { opacity: 1; transform: translate3d(0, 0, 0); }
+}
+@keyframes sp-emblem-glide-in {
+  0% { transform: translate3d(-115px, 84px, 0) scale(0.68) rotate(-5deg); }
+  78% { transform: translate3d(6px, -4px, 0) scale(1.03) rotate(1deg); }
+  100% { transform: translate3d(0, 0, 0) scale(1) rotate(0deg); }
 }
 @keyframes sp-plane-trace {
   0% { stroke-dashoffset: 1450; opacity: 0.95; }
@@ -878,8 +916,8 @@ body::after {
   to { stroke-dashoffset: 0; opacity: 0.96; }
 }
 @keyframes sp-plane-pop-scale {
-  from { transform: scale(0.78) translate3d(-16px, 14px, 0); }
-  to { transform: scale(1) translate3d(0, 0, 0); }
+  from { transform: scale(0.84); }
+  to { transform: scale(1); }
 }
 @keyframes sp-core-pop {
   from { transform: scale(0.2); }
@@ -911,22 +949,18 @@ body::after {
   from { opacity: 0; transform: translate3d(0, 12px, 0); }
   to { opacity: 1; transform: translate3d(0, 0, 0); }
 }
-@keyframes sp-seal-impact {
-  from { transform: scale(2.15) rotate(-14deg); }
-  to { transform: scale(1) rotate(-3deg); }
-}
-@keyframes sp-micro-settle {
-  0% { transform: translate3d(0, 0, 0); }
-  35% { transform: translate3d(0, 2px, 0); }
-  100% { transform: translate3d(0, 0, 0); }
-}
 @keyframes sp-node-in {
   from { opacity: 0; transform: translate3d(0, 8px, 0); }
   to { opacity: 1; transform: translate3d(0, 0, 0); }
 }
+@keyframes sp-portal-bloom {
+  0% { opacity: 0; transform: scaleY(0.18); }
+  36% { opacity: 1; transform: scaleY(1); }
+  100% { opacity: 0; transform: scaleY(1.6); }
+}
 @keyframes sp-horizon-slash {
-  0% { opacity: 0.95; transform: scaleX(0); }
-  42% { opacity: 1; transform: scaleX(1); }
+  0% { opacity: 0.96; transform: scaleX(0); }
+  44% { opacity: 1; transform: scaleX(1); }
   100% { opacity: 0; transform: scaleX(1.04); }
 }
 @keyframes sp-plane-takeoff {

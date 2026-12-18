@@ -30,10 +30,10 @@ interface Shockwave {
 }
 
 const PIPELINE_STEPS = [
-  { code: '01', label: '双通道采集' },
-  { code: '02', label: '五维可解释评分' },
-  { code: '03', label: '人工确认闸门', highlight: true },
-  { code: '04', label: '风控节奏发送' },
+  { code: '01', label: '采集' },
+  { code: '02', label: '评分' },
+  { code: '03', label: '确认', highlight: true },
+  { code: '04', label: '发送' },
 ] as const
 
 const TITLE_LETTERS = 'OPENJOB'.split('')
@@ -51,7 +51,11 @@ function formatEditionDate(): { cn: string; en: string } {
   }
 }
 
-/** 高 DPI 舞台画布：精密对焦罗盘 + 纸飞机破空光弧 + 朱砂金尘 + 落印冲击波 */
+/** 高 DPI 精密舞台画布：
+ *  1. 徕卡取景器式微十字坐标点阵（替代硬方格，更通透高级）
+ *  2. 双层精密刻度罗盘（缓慢旋转并收敛锁定）
+ *  3. 与纸飞机飞入严丝合缝的破空流光尾迹 + 落位冲击波
+ *  4. 景深朱砂暖金微尘（响应纸飞机落位冲击波轻推扩散） */
 function useCinematicCanvas(isDark: boolean, shockwaveAtRef: React.MutableRefObject<number | null>) {
   const canvasRef = useRef<HTMLCanvasElement>(null)
 
@@ -76,18 +80,18 @@ function useCinematicCanvas(isDark: boolean, shockwaveAtRef: React.MutableRefObj
     resize()
     window.addEventListener('resize', resize)
 
-    // 56 颗景深微尘：朱砂与暖金交替，保证昼夜主题下均有温润质感
-    const particles: EmberParticle[] = Array.from({ length: 56 }, (_, i) => {
+    // 52 颗景深微尘：朱砂与暖金交替，保证昼夜主题下均有温润高级质感
+    const particles: EmberParticle[] = Array.from({ length: 52 }, (_, i) => {
       const depth = 0.45 + ((i * 37) % 10) / 14
       return {
-        x: ((i * 197.3) % 100) / 100 * width,
-        y: ((i * 131.7) % 100) / 100 * height,
-        vx: (((i * 23) % 11) - 5) * 0.03 * depth,
-        vy: -(0.16 + ((i * 41) % 10) * 0.038) * depth,
-        size: (1.0 + ((i * 19) % 7) * 0.34) * depth,
-        alpha: 0.22 + ((i * 29) % 10) * 0.045,
+        x: (((i * 197.3) % 100) / 100) * width,
+        y: (((i * 131.7) % 100) / 100) * height,
+        vx: (((i * 23) % 11) - 5) * 0.028 * depth,
+        vy: -(0.15 + ((i * 41) % 10) * 0.036) * depth,
+        size: (0.95 + ((i * 19) % 7) * 0.32) * depth,
+        alpha: 0.22 + ((i * 29) % 10) * 0.042,
         phase: (i * 1.13) % (Math.PI * 2),
-        hot: i % 4 === 0,
+        hot: i % 3 === 0,
         depth,
       }
     })
@@ -102,21 +106,22 @@ function useCinematicCanvas(isDark: boolean, shockwaveAtRef: React.MutableRefObj
       const t = elapsed / 1000
       const cx = width * 0.5
       const cy = height * 0.48
+      const planeCy = cy - 92
       const minDim = Math.min(width, height)
 
-      // 在朱砂方印「启」落定的瞬间触发双圈冲击波，并向外轻推附近微尘
+      // 纸飞机锁定悬停瞬间从机心扩散双圈暖金/朱砂波纹，轻推微尘
       if (!shockTriggered && shockwaveAtRef.current !== null && now >= shockwaveAtRef.current) {
         shockTriggered = true
         waves.push(
-          { bornAt: now, maxRadius: Math.max(width, height) * 0.44, duration: 920, lineWidth: 2.2 },
-          { bornAt: now + 90, maxRadius: Math.max(width, height) * 0.32, duration: 760, lineWidth: 1.2 },
+          { bornAt: now, maxRadius: Math.max(width, height) * 0.42, duration: 960, lineWidth: 2.0 },
+          { bornAt: now + 110, maxRadius: Math.max(width, height) * 0.3, duration: 820, lineWidth: 1.1 },
         )
         for (const p of particles) {
           const dx = p.x - cx
-          const dy = p.y - cy
+          const dy = p.y - planeCy
           const dist = Math.hypot(dx, dy) || 1
-          if (dist < minDim * 0.48) {
-            const impulse = (1 - dist / (minDim * 0.48)) * 3.1
+          if (dist < minDim * 0.46) {
+            const impulse = (1 - dist / (minDim * 0.46)) * 2.8
             p.vx += (dx / dist) * impulse
             p.vy += (dy / dist) * impulse
           }
@@ -125,43 +130,44 @@ function useCinematicCanvas(isDark: boolean, shockwaveAtRef: React.MutableRefObj
 
       ctx.clearRect(0, 0, width, height)
 
-      // 1. 中心精密对焦罗盘：双层刻度环缓慢旋转并在前 0.9s 内优雅收敛对焦
-      const focusK = Math.min(1, elapsed / 920)
+      // 1. 中心精密对焦罗盘：双层刻度环缓慢旋转并在前 0.75s 内优雅收敛锁定
+      const focusK = Math.min(1, elapsed / 760)
       const focusEase = 1 - Math.pow(1 - focusK, 3)
-      const outerR = minDim * (0.31 - 0.065 * focusEase)
-      const innerR = outerR * 0.76
-      const ringAlpha = Math.min(1, elapsed / 380) * (isDark ? 0.24 : 0.2)
+      const outerR = minDim * (0.32 - 0.072 * focusEase)
+      const innerR = outerR * 0.77
+      const ringAlpha = Math.min(1, elapsed / 320) * (isDark ? 0.25 : 0.21)
 
       ctx.save()
       ctx.translate(cx, cy)
 
       // 外虚线精密环
       ctx.save()
-      ctx.rotate(t * 0.14)
-      ctx.strokeStyle = isDark ? `rgba(224, 96, 68, ${ringAlpha})` : `rgba(194, 58, 40, ${ringAlpha * 0.9})`
+      ctx.rotate(t * 0.13)
+      ctx.strokeStyle = isDark ? `rgba(228, 102, 74, ${ringAlpha})` : `rgba(194, 58, 40, ${ringAlpha * 0.88})`
       ctx.lineWidth = 1
-      ctx.setLineDash([4, 9])
+      ctx.setLineDash([3, 10])
       ctx.beginPath()
       ctx.arc(0, 0, outerR, 0, Math.PI * 2)
       ctx.stroke()
       ctx.restore()
 
-      // 内刻度罗盘（36 刻度，4 主轴微长）
+      // 内精密刻度环（48 刻度，4 主轴微长）
       ctx.save()
-      ctx.rotate(-t * 0.09)
+      ctx.rotate(-t * 0.08)
       ctx.setLineDash([])
-      for (let i = 0; i < 36; i += 1) {
-        const angle = (i / 36) * Math.PI * 2
-        const major = i % 9 === 0
-        const r0 = innerR - (major ? 7 : 3)
+      for (let i = 0; i < 48; i += 1) {
+        const angle = (i / 48) * Math.PI * 2
+        const major = i % 12 === 0
+        const mid = i % 4 === 0
+        const r0 = innerR - (major ? 8 : mid ? 4 : 2)
         const r1 = innerR + (major ? 4 : 2)
         ctx.strokeStyle = major
           ? isDark
-            ? `rgba(244, 186, 126, ${ringAlpha * 1.45})`
-            : `rgba(194, 58, 40, ${ringAlpha * 1.4})`
+            ? `rgba(244, 192, 128, ${ringAlpha * 1.55})`
+            : `rgba(194, 58, 40, ${ringAlpha * 1.45})`
           : isDark
-            ? `rgba(240, 224, 210, ${ringAlpha * 0.72})`
-            : `rgba(92, 74, 58, ${ringAlpha * 0.65})`
+            ? `rgba(240, 224, 210, ${ringAlpha * (mid ? 0.85 : 0.45)})`
+            : `rgba(92, 74, 58, ${ringAlpha * (mid ? 0.72 : 0.38)})`
         ctx.lineWidth = major ? 1.4 : 0.8
         ctx.beginPath()
         ctx.moveTo(Math.cos(angle) * r0, Math.sin(angle) * r0)
@@ -170,55 +176,60 @@ function useCinematicCanvas(isDark: boolean, shockwaveAtRef: React.MutableRefObj
       }
       ctx.restore()
 
-      // 柔光氛围圈（呼吸）
-      const breath = 0.92 + 0.08 * Math.sin(t * 2.2)
-      const halo = ctx.createRadialGradient(0, 0, 0, 0, 0, outerR * 1.35 * breath)
+      // 柔光氛围圈（温和呼吸）
+      const breath = 0.93 + 0.07 * Math.sin(t * 2.1)
+      const halo = ctx.createRadialGradient(0, -32, 0, 0, -32, outerR * 1.4 * breath)
       if (isDark) {
-        halo.addColorStop(0, 'rgba(224, 74, 50, 0.22)')
-        halo.addColorStop(0.45, 'rgba(217, 154, 78, 0.07)')
+        halo.addColorStop(0, 'rgba(228, 78, 52, 0.24)')
+        halo.addColorStop(0.45, 'rgba(228, 162, 78, 0.08)')
         halo.addColorStop(1, 'rgba(0, 0, 0, 0)')
       } else {
         halo.addColorStop(0, 'rgba(194, 58, 40, 0.13)')
-        halo.addColorStop(0.48, 'rgba(217, 154, 78, 0.07)')
+        halo.addColorStop(0.48, 'rgba(217, 154, 78, 0.08)')
         halo.addColorStop(1, 'rgba(246, 240, 228, 0)')
       }
       ctx.fillStyle = halo
       ctx.beginPath()
-      ctx.arc(0, 0, outerR * 1.35 * breath, 0, Math.PI * 2)
+      ctx.arc(0, -32, outerR * 1.4 * breath, 0, Math.PI * 2)
       ctx.fill()
       ctx.restore()
 
-      // 2. 破空航迹弧线（0 - 950ms）：从左下优雅划向中心纸飞机
-      if (elapsed < 1250) {
-        const arcProgress = Math.min(1, elapsed / 680)
-        const arcEase = 1 - Math.pow(1 - arcProgress, 3)
-        const fadeOut = elapsed > 680 ? Math.max(0, 1 - (elapsed - 680) / 520) : 1
-        const startX = width * 0.12
-        const startY = height * 0.78
-        const ctrlX = width * 0.34
-        const ctrlY = height * 0.56
-        const endX = cx
-        const endY = cy - 72
+      // 2. 连贯破空尾迹（0 - 1150ms）：与纸飞机从左下飞入中心完美接驳，尾迹柔和收束消散
+      if (elapsed < 1180) {
+        const headP = Math.min(1, elapsed / 560)
+        const headEase = 1 - Math.pow(1 - headP, 3)
+        const tailP = elapsed > 260 ? Math.min(1, (elapsed - 260) / 820) : 0
+        const tailEase = tailP * tailP * (3 - 2 * tailP)
+        const startX = cx - Math.min(width * 0.34, 420)
+        const startY = planeCy + Math.min(height * 0.34, 280)
+        const ctrlX = cx - Math.min(width * 0.16, 190)
+        const ctrlY = planeCy + Math.min(height * 0.12, 95)
+        const endX = cx - 10
+        const endY = planeCy + 8
 
-        const steps = 42
-        const maxSeg = Math.max(2, Math.floor(steps * arcEase))
+        const steps = 48
+        const iStart = Math.max(1, Math.floor(steps * tailEase))
+        const iEnd = Math.max(iStart + 1, Math.floor(steps * headEase))
+        const globalFade = elapsed > 660 ? Math.max(0, 1 - (elapsed - 660) / 520) : 1
+
         ctx.save()
         ctx.lineCap = 'round'
-        for (let i = 1; i <= maxSeg; i += 1) {
+        for (let i = iStart; i <= iEnd; i += 1) {
           const u0 = (i - 1) / steps
           const u1 = i / steps
           const px0 = (1 - u0) * (1 - u0) * startX + 2 * (1 - u0) * u0 * ctrlX + u0 * u0 * endX
           const py0 = (1 - u0) * (1 - u0) * startY + 2 * (1 - u0) * u0 * ctrlY + u0 * u0 * endY
           const px1 = (1 - u1) * (1 - u1) * startX + 2 * (1 - u1) * u1 * ctrlX + u1 * u1 * endX
           const py1 = (1 - u1) * (1 - u1) * startY + 2 * (1 - u1) * u1 * ctrlY + u1 * u1 * endY
-          const tailRatio = i / maxSeg
-          const segAlpha = Math.pow(tailRatio, 2.2) * (isDark ? 0.72 : 0.62) * fadeOut
-          ctx.strokeStyle = tailRatio > 0.78
-            ? `rgba(244, 198, 122, ${segAlpha})`
-            : isDark
-              ? `rgba(228, 88, 58, ${segAlpha})`
-              : `rgba(194, 58, 40, ${segAlpha})`
-          ctx.lineWidth = 0.8 + tailRatio * 2.2
+          const segRatio = (i - iStart) / Math.max(1, iEnd - iStart)
+          const segAlpha = Math.pow(segRatio, 1.9) * (isDark ? 0.78 : 0.68) * globalFade
+          ctx.strokeStyle =
+            segRatio > 0.72
+              ? `rgba(244, 202, 126, ${segAlpha})`
+              : isDark
+                ? `rgba(232, 90, 60, ${segAlpha})`
+                : `rgba(194, 58, 40, ${segAlpha})`
+          ctx.lineWidth = 0.7 + segRatio * 2.6
           ctx.beginPath()
           ctx.moveTo(px0, py0)
           ctx.lineTo(px1, py1)
@@ -227,45 +238,45 @@ function useCinematicCanvas(isDark: boolean, shockwaveAtRef: React.MutableRefObj
         ctx.restore()
       }
 
-      // 3. 朱砂方印落定冲击波
+      // 3. 机心落定冲击波（以纸飞机重心为圆心扩散）
       for (const w of waves) {
         const age = now - w.bornAt
         if (age < 0 || age > w.duration) continue
         const p = age / w.duration
         const ease = 1 - Math.pow(1 - p, 3)
-        const radius = 24 + w.maxRadius * ease
-        const alpha = (1 - p) * (1 - p) * (isDark ? 0.56 : 0.44)
+        const radius = 18 + w.maxRadius * ease
+        const alpha = (1 - p) * (1 - p) * (isDark ? 0.52 : 0.42)
         ctx.save()
-        ctx.strokeStyle = isDark ? `rgba(236, 102, 70, ${alpha})` : `rgba(194, 58, 40, ${alpha})`
+        ctx.strokeStyle = isDark ? `rgba(240, 128, 86, ${alpha})` : `rgba(194, 58, 40, ${alpha})`
         ctx.lineWidth = w.lineWidth * (1 - p * 0.55)
         ctx.beginPath()
-        ctx.arc(cx, cy, radius, 0, Math.PI * 2)
+        ctx.arc(cx, planeCy, radius, 0, Math.PI * 2)
         ctx.stroke()
         ctx.restore()
       }
 
-      // 4. 朱砂金尘微粒（带轻阻尼，响应冲击波）
+      // 4. 朱砂暖金微尘（带轻阻尼，响应冲击波）
       for (const p of particles) {
         p.vx *= 0.978
-        p.vy = p.vy * 0.985 - 0.004 * p.depth
-        p.x += p.vx + Math.sin(t * 0.9 + p.phase) * 0.14 * p.depth
+        p.vy = p.vy * 0.985 - 0.0038 * p.depth
+        p.x += p.vx + Math.sin(t * 0.85 + p.phase) * 0.13 * p.depth
         p.y += p.vy
         if (p.y < -12) {
           p.y = height + 12
-          p.x = ((p.x + width * 0.37) % width + width) % width
+          p.x = (((p.x + width * 0.37) % width) + width) % width
         }
         if (p.x < -12) p.x = width + 12
         if (p.x > width + 12) p.x = -12
 
-        const twinkle = 0.55 + 0.45 * Math.sin(t * 2.4 + p.phase * 2.3)
+        const twinkle = 0.55 + 0.45 * Math.sin(t * 2.2 + p.phase * 2.3)
         const a = p.alpha * twinkle * (isDark ? 1 : 0.78)
         ctx.fillStyle = p.hot
           ? isDark
-            ? `rgba(255, 209, 118, ${a})`
+            ? `rgba(255, 212, 126, ${a})`
             : `rgba(206, 134, 48, ${a})`
           : isDark
             ? `rgba(228, 92, 64, ${a})`
-            : `rgba(194, 58, 40, ${a * 0.92})`
+            : `rgba(194, 58, 40, ${a * 0.9})`
         ctx.beginPath()
         ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2)
         ctx.fill()
@@ -284,17 +295,17 @@ function useCinematicCanvas(isDark: boolean, shockwaveAtRef: React.MutableRefObj
   return canvasRef
 }
 
-/** OpenJob 每日启动页（朱砂启封 · 光刃启扉）
+/** OpenJob 每日启动页（破空启扉 · 双主题电影级入场）
  *  设计约束：
  *  - 原生跟随当前「晨刊暖纸 / 绛夜深墨」主题，零黑/白闪屏割裂
- *  - 4 幕精密时序：纸飞机破空描边 → OPENJOB 衬线聚拢与朱砂方印「启」冲击波 → 四道闸门脉动 → 光刃劈幕 + 双扉启开 + 工作台立体推进
- *  - 全程 2.35s；点击任意处或按 Esc / Space / Enter 立即快进至光刃启扉，绝不拖延
+ *  - 4 幕精密节奏：纸飞机沿流光弧线破空落位并扩散冲击波 → OPENJOB 衬线聚拢与双栏细线 → 核心宣言与 4 节点刻度条从容定格 → 光刃横劈双扉 + 纸飞机右上起飞 + 工作台立体推进
+ *  - 全程 ~2.45s；点击任意处或按 Esc / Space / Enter 立即快进至光刃启扉，绝不拖延
  *  - prefers-reduced-motion 用户由 App 层直接跳过且 CSS 侧同样静态兜底 */
 export function SplashScreen({ onRevealStart, onDone, replaying = false }: SplashScreenProps) {
   const isDark = useIsDarkTheme()
   const [phase, setPhase] = useState<'intro' | 'slash' | 'reveal'>('intro')
-  const [stamped, setStamped] = useState(false)
-  const shockwaveAtRef = useRef<number | null>(performance.now() + 860)
+  // 560ms：纸飞机精准落位悬停瞬间触发机心扩散冲击波
+  const shockwaveAtRef = useRef<number | null>(performance.now() + 560)
   const canvasRef = useCinematicCanvas(isDark, shockwaveAtRef)
   const onDoneRef = useRef(onDone)
   const onRevealStartRef = useRef(onRevealStart)
@@ -324,8 +335,8 @@ export function SplashScreen({ onRevealStart, onDone, replaying = false }: Splas
       revealedRef.current = true
       clearTimers()
       setPhase('slash')
-      const slashDelay = fast ? 70 : 120
-      const doorDuration = fast ? 420 : 580
+      const slashDelay = fast ? 70 : 130
+      const doorDuration = fast ? 420 : 600
       const tDoor = window.setTimeout(() => {
         setPhase('reveal')
         onRevealStartRef.current?.()
@@ -337,11 +348,9 @@ export function SplashScreen({ onRevealStart, onDone, replaying = false }: Splas
   )
 
   useEffect(() => {
-    // 860ms：朱砂方印「启」敲下，触发落印震感与冲击波
-    const tStamp = window.setTimeout(() => setStamped(true), 860)
-    // 1660ms：自动触发光刃劈幕 → 双扉拉开 → 推入工作台
-    const tReveal = window.setTimeout(() => triggerReveal(false), 1660)
-    timersRef.current.push(tStamp, tReveal)
+    // 1720ms：在全部文案与 4 节点从容定格 ~550ms 后，自动触发光刃劈幕 → 双扉拉开 → 推入工作台
+    const tReveal = window.setTimeout(() => triggerReveal(false), 1720)
+    timersRef.current.push(tReveal)
 
     const onPointerDown = () => triggerReveal(true)
     const onKeyDown = (event: KeyboardEvent) => {
@@ -369,7 +378,7 @@ export function SplashScreen({ onRevealStart, onDone, replaying = false }: Splas
       aria-label="OpenJob 工作台启动画面，点击任意处或按 Esc 立即进入"
       data-theme={isDark ? 'dark' : 'light'}
       data-phase={phase}
-      className={`splash-root fixed inset-0 z-[200] select-none overflow-hidden ${isSlashing ? 'is-slashing' : ''} ${isRevealing ? 'is-revealing' : ''} ${stamped ? 'is-stamped' : ''}`}
+      className={`splash-root fixed inset-0 z-[200] select-none overflow-hidden ${isSlashing ? 'is-slashing' : ''} ${isRevealing ? 'is-revealing' : ''}`}
     >
       {/* 上下双扉幕布：合拢时无缝成画，四角报刊元信息嵌在扉面上随门一体滑开（100% GPU translate3d） */}
       <div aria-hidden className="splash-door splash-door-top">
@@ -395,23 +404,26 @@ export function SplashScreen({ onRevealStart, onDone, replaying = false }: Splas
         </div>
       </div>
 
-      {/* 高 DPI 动态光尘与对焦罗盘画布 */}
+      {/* 高 DPI 动态光尘、航迹与对焦罗盘画布 */}
       <canvas ref={canvasRef} aria-hidden className="splash-stage-canvas pointer-events-none absolute inset-0" />
 
-      {/* 极细宣纸网格纹理（不刺眼，提升晨刊/仪器精密感） */}
-      <div aria-hidden className="splash-paper-grid pointer-events-none absolute inset-0" />
+      {/* 极克制的精密点阵纹理（替代硬方格，提升高级通透感） */}
+      <div aria-hidden className="splash-dot-matrix pointer-events-none absolute inset-0" />
 
-      {/* 中央光刃：揭幕那一帧横贯全屏劈开双扉 */}
+      {/* 揭幕瞬间的极柔和晨光透光层（单次温和渐隐，零频闪） */}
+      <div aria-hidden className="splash-portal-bloom pointer-events-none absolute inset-0" />
+
+      {/* 中央三层炽光刃：揭幕那一帧横贯全屏劈开双扉 */}
       <div aria-hidden className="splash-horizon-slash pointer-events-none" />
 
       {/* 中央核心舞台 */}
       <div className="splash-center relative z-10 flex h-full w-full flex-col items-center justify-center px-6">
-        {/* 品牌矢量纸飞机徽标：先折痕描边 → 再实体弹簧充盈 → 揭幕瞬间沿右上 35° 破空疾飞 */}
+        {/* 品牌矢量纸飞机徽标：从左下沿尾迹破空飞入悬停锁定 → 揭幕瞬间沿右上 35° 加速冲出 */}
         <div className="splash-emblem" aria-hidden>
           <div className="splash-emblem-halo" />
           <svg
             viewBox="0 0 512 512"
-            className="splash-plane-svg h-[72px] w-[72px] sm:h-[82px] sm:w-[82px]"
+            className="splash-plane-svg h-[76px] w-[76px] sm:h-[86px] sm:w-[86px]"
             fill="none"
             xmlns="http://www.w3.org/2000/svg"
           >
@@ -422,18 +434,18 @@ export function SplashScreen({ onRevealStart, onDone, replaying = false }: Splas
                 <stop offset="100%" stopColor="#E4A24E" />
               </linearGradient>
             </defs>
-            {/* 实体机身：弹簧充盈 */}
+            {/* 实体机身：随航迹滑入并轻弹定格 */}
             <path
               className="splash-plane-fill"
               d="M50 254 446 76Q468 66 462 93L300 426Q291 445 272 426L217 291 64 273Q38 268 50 254Z"
               fill="url(#splashFlightGrad)"
             />
-            {/* 外轮廓精雕描边 */}
+            {/* 外轮廓精雕流光描边 */}
             <path
               className="splash-plane-outline"
               d="M50 254 446 76Q468 66 462 93L300 426Q291 445 272 426L217 291 64 273Q38 268 50 254Z"
               stroke={isDark ? '#FFD599' : '#C23A28'}
-              strokeWidth="12"
+              strokeWidth="11"
               strokeLinecap="round"
               strokeLinejoin="round"
             />
@@ -459,9 +471,9 @@ export function SplashScreen({ onRevealStart, onDone, replaying = false }: Splas
           </svg>
         </div>
 
-        {/* 文案与工序统一包层：揭幕瞬间整体清屏消散，不受子元素 animation fill-mode 压制 */}
+        {/* 文案与工序统一包层：揭幕瞬间整体优雅清屏 */}
         <div className="splash-copy-group flex flex-col items-center">
-          {/* 晨刊超大字标：逐字由外向内聚拢落位 + 扫光 */}
+          {/* 晨刊超大衬线字标：逐字由外向内聚拢落位 + 扫光 */}
           <div className="splash-wordmark relative mt-5">
             <div className="splash-wordmark-row" aria-label="OPENJOB">
               {TITLE_LETTERS.map((ch, idx) => {
@@ -473,7 +485,7 @@ export function SplashScreen({ onRevealStart, onDone, replaying = false }: Splas
                     style={
                       {
                         '--char-x': `${offsetFromCenter * 18}px`,
-                        '--char-delay': `${210 + Math.abs(offsetFromCenter) * 46}ms`,
+                        '--char-delay': `${240 + Math.abs(offsetFromCenter) * 42}ms`,
                       } as React.CSSProperties
                     }
                   >
@@ -488,25 +500,22 @@ export function SplashScreen({ onRevealStart, onDone, replaying = false }: Splas
           {/* 报刊双栏细线（呼应工作台 .rule-double） */}
           <div aria-hidden className="splash-double-rule" />
 
-          {/* 衬线品牌宣言 + 朱砂方印「启」 */}
-          <div className="splash-motto-row mt-5 flex items-center justify-center gap-3.5">
-            <p className="splash-motto">
-              <span className="splash-motto-soft">AI 只建议，</span>
-              <span className="splash-motto-strong">你拍板。</span>
-            </p>
-            <span className="splash-seal" aria-hidden>
-              启
-            </span>
-          </div>
+          {/* 纯净克制的衬线主宣言：去掉印章，以一颗微光朱砂句点作极简收笔 */}
+          <p className="splash-motto mt-5">
+            <span className="splash-motto-soft">AI 只建议，</span>
+            <span className="splash-motto-strong">你拍板</span>
+            <span className="splash-motto-dot" aria-hidden />
+          </p>
 
-          {/* 四道工序精密光脉 */}
-          <div className="splash-pipeline mt-7 flex flex-wrap items-center justify-center gap-y-2" aria-hidden>
+          {/* 精简瑞士精表风四节点工序轨：680ms - 1060ms 全部亮齐，留足从容欣赏时间 */}
+          <div className="splash-pipeline mt-7 flex items-center justify-center" aria-hidden>
             {PIPELINE_STEPS.map((step, idx) => (
               <div
                 key={step.code}
                 className={`splash-node ${'highlight' in step && step.highlight ? 'is-highlight' : ''}`}
-                style={{ animationDelay: `${980 + idx * 105}ms` }}
+                style={{ animationDelay: `${680 + idx * 95}ms` }}
               >
+                <span className="splash-node-pip" />
                 <span className="splash-node-code">{step.code}</span>
                 <span className="splash-node-label">{step.label}</span>
                 {idx < PIPELINE_STEPS.length - 1 && <span className="splash-node-line" />}
