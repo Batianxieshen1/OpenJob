@@ -17,9 +17,9 @@
 
 <br />
 
-![OpenJob 工作台总览（绛夜主题）](docs/img/workbench-night.jpg)
+![OpenJob 工作台总览（晨刊主题）](docs/img/workbench-day.jpg)
 
-<sub>支持「晨刊浅色 / 绛夜深色」双主题 · 全部数据存本机 SQLite · 支持 Chrome &amp; Microsoft Edge</sub>
+<sub>默认统一展示「晨刊暖纸」日间主题 · 支持一键切换「绛夜深色」· 全部数据存本机 SQLite · 支持 Chrome &amp; Microsoft Edge</sub>
 
 </div>
 
@@ -49,7 +49,7 @@ OpenJob 选择了第三条路：**把所有重复劳动交给本机自动化，�
 
 > 以下展示均为内置虚构演示数据，非真实在招岗位；你也可以直接打开 [**在线互动宣传页**](https://batianxieshen1.github.io/OpenJob/) 亲自体验「一条岗位如何通过五维评分与四层确认闸门」。
 
-**主流程一图看完**（工作台 → 岗位池 → 投递确认闸门）：
+**主流程一图看完**（工作台 → 岗位池 → 双栏确认 → 简历 Diff → 求职周报 → 系统体检）：
 
 ![OpenJob 主流程演示](docs/img/demo-flow.gif)
 
@@ -91,6 +91,23 @@ OpenJob 选择了第三条路：**把所有重复劳动交给本机自动化，�
     </td>
   </tr>
 </table>
+
+<details>
+  <summary><b>🌓 点击展开：晨刊（日间）/ 绛夜（夜间）双主题对照预览</b></summary>
+  <br />
+  <table>
+    <tr>
+      <td width="50%" align="center">
+        <b>晨刊 · 日间暖纸主题</b><br />
+        <img src="docs/img/workbench-day.jpg" alt="工作台晨刊主题" />
+      </td>
+      <td width="50%" align="center">
+        <b>绛夜 · 夜间深色主题</b><br />
+        <img src="docs/img/workbench-night.jpg" alt="工作台绛夜主题" />
+      </td>
+    </tr>
+  </table>
+</details>
 
 ---
 

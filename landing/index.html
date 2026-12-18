@@ -1075,10 +1075,10 @@ html.no-trans *, html.no-trans *::before, html.no-trans *::after { transition: n
     </div>
     <div class="shot-frame reveal d1">
       <div class="bar"><i></i><i></i><i></i><span id="shotUrl"></span><button id="shotZoom" type="button">放大看</button></div>
-      <div class="view"><img id="shotImg" src="img/workbench-night.jpg" alt="工作台（绛夜主题）" loading="lazy"></div>
+      <div class="view"><img id="shotImg" src="img/workbench-day.jpg" alt="工作台（晨刊主题）" loading="lazy"></div>
       <div class="shot-cap"><b id="shotTitle"></b><span id="shotDesc"></span></div>
     </div>
-    <p class="shot-note reveal">截图均为内置虚构演示数据，非真实在招岗位；工作台支持「晨刊浅色 / 绛夜深色」双主题。</p>
+    <p class="shot-note reveal">截图均为内置虚构演示数据，非真实在招岗位；工作台截图会随页面右上角「晨刊浅色 / 绛夜深色」主题切换联动展示。</p>
   </div>
 </section>
 
@@ -1316,6 +1316,7 @@ safe(function () {
       var mt = document.getElementById('metaTheme');
       if (mt) mt.setAttribute('content', next === 'light' ? '#f5f1e8' : '#1c0f0d');
       try { localStorage.setItem('oj-theme', next); } catch (err) {}
+      window.dispatchEvent(new CustomEvent('oj-theme-change', { detail: next }));
     };
     root.style.setProperty('--vt-x', (e.clientX || window.innerWidth - 60) + 'px');
     root.style.setProperty('--vt-y', (e.clientY || 24) + 'px');
@@ -1864,17 +1865,17 @@ safe(function () {
   render(0);
 });
 
-/* 界面一览：标签页 + 点开大图 */
+/* 界面一览：标签页 + 点开大图 + 工作台明暗联动 */
 safe(function () {
   var SHOTS = [
-    { src: 'img/workbench-night.jpg', url: '127.0.0.1:8686', title: '工作台 · 绛夜主题', desc: '首屏直见「今天最值得处理的高分岗位」、投递额度、带短标签侧栏与 Ctrl+K 全局快捷指令。' },
+    { src: 'img/workbench-day.jpg', darkSrc: 'img/workbench-night.jpg', url: '127.0.0.1:8686', title: '工作台 · 晨刊主题', darkTitle: '工作台 · 绛夜主题', desc: '首屏直见「今天最值得处理的高分岗位」、投递额度、带短标签侧栏与 Ctrl+K 全局快捷指令。' },
     { src: 'img/job-pool.jpg', url: '127.0.0.1:8686/jobs', title: '岗位池 · 晨刊主题', desc: '清爽两层工具栏 + 快捷场景视角与自定义保存筛选，AI 评分、公司画像与双来源徽标一目了然。' },
     { src: 'img/confirm-queue.jpg', url: '127.0.0.1:8686/confirm', title: '投递确认 · 双栏沉浸分拣', desc: '宽屏左列表 + 右吸顶完整 JD/评分依据，配合 J/K/Space/R 零弹窗拍板，AI 只建议、你放行。' },
     { src: 'img/resume-workbench.jpg', url: '127.0.0.1:8686/resume', title: '简历工作台 · 行内 Diff 与微调', desc: '字符级增删高亮、一页式字数预算提醒、单块行内微调还原与右侧所见即所得实时预览。' },
     { src: 'img/market-analysis.jpg', url: '127.0.0.1:8686/stats', title: '市场分析 · 多维画像', desc: '每轮采集自动更新主流薪资段、城市分布、学历门槛与 JD 技能词云。' },
     { src: 'img/weekly-report.jpg', url: '127.0.0.1:8686/stats?tab=weekly', title: '求职周报 · 环比复盘归档', desc: '上周漏斗环比、队列健康与重点公司汇总，支持一键复制 Markdown 或确认写入本地 Obsidian。' },
     { src: 'img/monitor-doctor.jpg', url: '127.0.0.1:8686/monitor', title: '监测执行 · 九项一键体检', desc: '可视化运行 openjob doctor 九项系统体检、一键导出脱敏诊断包，并支持 SSE 实时日志流。' },
-    { src: 'img/demo-flow.gif', url: 'openjob · 主流程', title: '主流程演示', desc: '工作台 → 岗位池 → 投递确认闸门，一段动图看完核心闭环。' }
+    { src: 'img/demo-flow.gif', url: 'openjob · 主流程', title: '主流程演示', desc: '工作台 → 岗位池 → 双栏确认 → 简历 Diff → 求职周报 → 系统体检，一段动图看完核心闭环。' }
   ];
   var tabs = Array.prototype.slice.call(document.querySelectorAll('.shot-tab'));
   var img = document.getElementById('shotImg');
@@ -1885,13 +1886,21 @@ safe(function () {
   var lb = document.getElementById('lb');
   var lbImg = document.getElementById('lbImg');
   if (!tabs.length || !img) return;
+  var activeIdx = 0;
 
   function show(i) {
+    activeIdx = i;
     var s = SHOTS[i];
+    var isDark = document.documentElement.getAttribute('data-theme') === 'dark';
+    var resolvedSrc = (isDark && s.darkSrc) ? s.darkSrc : s.src;
+    var resolvedTitle = (isDark && s.darkTitle) ? s.darkTitle : s.title;
     tabs.forEach(function (t, k) { t.setAttribute('aria-selected', k === i ? 'true' : 'false'); });
-    img.src = s.src; img.alt = s.title;
-    url.textContent = s.url; title.textContent = s.title; desc.textContent = s.desc;
+    img.src = resolvedSrc; img.alt = resolvedTitle;
+    url.textContent = s.url; title.textContent = resolvedTitle; desc.textContent = s.desc;
   }
+  window.addEventListener('oj-theme-change', function () {
+    if (SHOTS[activeIdx] && SHOTS[activeIdx].darkSrc) show(activeIdx);
+  });
   tabs.forEach(function (t, i) {
     t.addEventListener('click', function () { show(i); });
     t.addEventListener('keydown', function (e) {
