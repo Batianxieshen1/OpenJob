@@ -946,7 +946,7 @@ html.no-trans *, html.no-trans *::before, html.no-trans *::after { transition: n
       <div class="hc-note">AI 只建议 · 你拍板</div>
     </div>
   </div>
-  <div class="hero-badge"><b>●</b> v1.3.0 · 本地优先 · MIT 开源 · Chrome / Edge</div>
+  <div class="hero-badge"><b>●</b> v1.3.1 · 本地优先 · MIT 开源 · Chrome / Edge</div>
   <h1 id="heroTitle" aria-label="让合适的岗位，自会登门">
     <span style="display:block"><span class="l" style="animation-delay:120ms">让</span><span class="l" style="animation-delay:175ms">合</span><span class="l" style="animation-delay:230ms">适</span><span class="l" style="animation-delay:285ms">的</span><span class="l" style="animation-delay:340ms">岗</span><span class="l" style="animation-delay:395ms">位</span></span>
     <span style="display:block"><span class="l accent" style="animation-delay:450ms">自</span><span class="l accent" style="animation-delay:505ms">会</span><span class="l accent" style="animation-delay:560ms">登</span><span class="l accent" style="animation-delay:615ms">门</span></span>
@@ -1158,10 +1158,10 @@ html.no-trans *, html.no-trans *::before, html.no-trans *::after { transition: n
 
     <div class="cell c2 reveal">
       <div class="ico">◈</div>
-      <h3>投后闭环与周报复盘</h3>
-      <p>回复工作台一站式关联会话、微调草稿（只复制不外发）、标记约面/Offer；一键生成求职周报并归档 Obsidian。</p>
+      <h3>投后闭环、约面准备卡与周报</h3>
+      <p>回复工作台一站式关联会话、微调草稿（只复制不外发）、一键生成针对 JD 与简历的「约面准备卡」及求职周报，均可归档 Obsidian。</p>
       <div class="chips">
-        <span class="hot">求职周报</span><span>招呼语洞察</span><span>约面 / Offer</span>
+        <span class="hot">约面准备卡</span><span>求职周报</span><span>招呼语洞察</span>
       </div>
     </div>
 
@@ -1288,9 +1288,15 @@ html.no-trans *, html.no-trans *::before, html.no-trans *::after { transition: n
     </div>
     <div class="step reveal d2">
       <span class="n">3</span>
+      <code>openjob web --demo</code>
+      <button class="copy" type="button" data-copy="openjob web --demo">复制</button>
+      <span class="note">无需 API Key 或浏览器即可 3 秒体验完整 8 页工作台（隔离临时数据，不触碰真实配置）</span>
+    </div>
+    <div class="step reveal d3">
+      <span class="n">4</span>
       <code id="step3Cmd">python scripts/setup.py &amp;&amp; openjob web</code>
       <button id="step3Copy" class="copy" type="button" data-copy="python scripts/setup.py && openjob web">复制</button>
-      <span class="note">配置向导只把 API Key 写进本地 config.yaml，随后打开 http://127.0.0.1:8686</span>
+      <span class="note">正式使用：配置向导只把 API Key 写进本地 config.yaml，随后打开 http://127.0.0.1:8686</span>
     </div>
   </div>
   <p class="req-line">前置：Python 3.10+ · Chrome 或 Edge（Windows 另提供 <code>scripts\windows\start_openjob.ps1</code> 一键启动）· 一个 AI API Key（默认 DeepSeek）</p>
@@ -1300,7 +1306,7 @@ html.no-trans *, html.no-trans *::before, html.no-trans *::after { transition: n
   </div>
   <div class="risk reveal"><b>风险告知：</b>自动化操作招聘平台存在账号封禁风险，请自行评估并控制使用强度，并遵守目标平台的服务条款。</div>
   <p class="foot-note">
-    OpenJob v1.3.0 · 本地优先的求职自动化工作台 · MIT 开源 · 仅供个人求职使用<br>
+    OpenJob v1.3.1 · 本地优先的求职自动化工作台 · MIT 开源 · 仅供个人求职使用<br>
     <a href="https://github.com/Batianxieshen1/OpenJob" target="_blank" rel="noopener noreferrer">GitHub 仓库</a> ·
     <a href="http://127.0.0.1:8686/" target="_blank" rel="noopener noreferrer">打开本地工作台（需先运行 openjob web）</a>
   </p>

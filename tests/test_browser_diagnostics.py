@@ -10,6 +10,14 @@ pytestmark = pytest.mark.slow
 
 
 class BrowserDiagnosticsTests(unittest.TestCase):
+    def setUp(self):
+        p_zhilian = patch("openjob.browser.diagnostics.find_zhilian_tab", return_value=None)
+        p_health = patch("openjob.browser.diagnostics.runtime_health", return_value={"status": "ok", "runtime": "openjob"})
+        p_zhilian.start()
+        p_health.start()
+        self.addCleanup(p_zhilian.stop)
+        self.addCleanup(p_health.stop)
+
     def test_zhilian_page_script_recognizes_current_login_wall_markers(self):
         from openjob.browser.diagnostics import ZHILIAN_PAGE_STATE_SCRIPT
 

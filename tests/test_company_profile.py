@@ -90,17 +90,23 @@ class CompanyProfileUnitTests(unittest.TestCase):
 
 class CompanyProfileDbTests(unittest.TestCase):
     def test_migration_adds_company_profile_columns_idempotently(self):
+        from openjob.db import SCHEMA_VERSION
+
         with tempfile.TemporaryDirectory() as tmp:
             db_path = Path(tmp) / "openjob.db"
             conn = get_db(db_path)
-            columns = {row[1] for row in conn.execute("PRAGMA table_info(jobs)").fetchall()}
-            self.assertTrue({"company_logo_path", "company_logo_url", "company_intro", "company_intro_url"} <= columns)
-            self.assertEqual(int(conn.execute("PRAGMA user_version").fetchone()[0]), 12)
-            conn.close()
+            try:
+                columns = {row[1] for row in conn.execute("PRAGMA table_info(jobs)").fetchall()}
+                self.assertTrue({"company_logo_path", "company_logo_url", "company_intro", "company_intro_url"} <= columns)
+                self.assertEqual(int(conn.execute("PRAGMA user_version").fetchone()[0]), SCHEMA_VERSION)
+            finally:
+                conn.close()
             conn = get_db(db_path)  # 二次打开幂等
-            columns = {row[1] for row in conn.execute("PRAGMA table_info(jobs)").fetchall()}
-            self.assertIn("company_intro", columns)
-            conn.close()
+            try:
+                columns = {row[1] for row in conn.execute("PRAGMA table_info(jobs)").fetchall()}
+                self.assertIn("company_intro", columns)
+            finally:
+                conn.close()
 
     def test_insert_job_if_new_persists_company_profile_fields(self):
         with tempfile.TemporaryDirectory() as tmp:

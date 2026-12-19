@@ -13,5 +13,6 @@ test('matches Chinese synonyms, English terms, and multi-token queries', () => {
   assert.ok(matchConfigSections('deepseek key').has('ai'))
   assert.ok(matchConfigSections('定时 采集').has('collection_schedule'))
   assert.ok(matchConfigSections('黑名单').has('profile'))
+  assert.ok(matchConfigSections('开机 寄语').has('appearance'))
   assert.equal(matchConfigSections('完全不存在的词xyz').size, 0)
 })

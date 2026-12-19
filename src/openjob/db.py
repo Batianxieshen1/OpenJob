@@ -13,7 +13,7 @@ DB_PATH = Path("./data/openjob.db")
 MAX_JOB_IDS = 1000
 # C4：schema 版本号写入 PRAGMA user_version；版本变化时迁移前先自动备份。
 # 有意新增迁移时上调此数字并同步 _MIGRATIONS。
-SCHEMA_VERSION = 12
+SCHEMA_VERSION = 13
 _MIGRATIONS = (
     "_migrate_v1_1", "_migrate_v1_2", "_migrate_v1_3", "_migrate_v1_4",
     "_migrate_platform_access_events", "_init_scoring_runs",
@@ -25,6 +25,7 @@ _MIGRATIONS = (
     "_migrate_v2_10",
     "_migrate_v2_11",
     "_migrate_v2_12",
+    "_migrate_v2_13",
 )
 DELETION_PROTECTED_STATUSES = {
     "sent", "replied", "resume_sent", "needs_resume", "follow_up_sent",
@@ -203,6 +204,7 @@ def _init_tables(conn: sqlite3.Connection) -> None:
     _migrate_v2_10(conn)
     _migrate_v2_11(conn)
     _migrate_v2_12(conn)
+    _migrate_v2_13(conn)
     _stamp_schema_version(conn)
 
 
@@ -620,6 +622,27 @@ def _migrate_v2_12(conn: sqlite3.Connection) -> None:
     for column in ("hr_avatar_path", "hr_avatar_url"):
         if column not in job_cols:
             conn.execute(f"ALTER TABLE jobs ADD COLUMN {column} TEXT")
+    conn.commit()
+
+
+def _migrate_v2_13(conn: sqlite3.Connection) -> None:
+    """约面准备卡（Interview Prep Card，幂等）：按岗位持久化备考提纲与用户面试笔记。"""
+    conn.executescript(
+        """
+        CREATE TABLE IF NOT EXISTS interview_preps (
+            job_id TEXT PRIMARY KEY REFERENCES jobs(id),
+            source TEXT NOT NULL DEFAULT 'rule',
+            opening_pitch TEXT DEFAULT '',
+            core_questions_json TEXT DEFAULT '[]',
+            gap_defenses_json TEXT DEFAULT '[]',
+            reverse_questions_json TEXT DEFAULT '[]',
+            notes TEXT DEFAULT '',
+            markdown TEXT DEFAULT '',
+            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+            updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+        );
+        """
+    )
     conn.commit()
 
 
@@ -2212,3 +2235,101 @@ def get_jobs_needing_resume(conn: sqlite3.Connection) -> list[dict]:
         "SELECT * FROM jobs WHERE status = 'needs_resume' AND deleted_at IS NULL ORDER BY updated_at DESC"
     ).fetchall()
     return [dict(row) for row in rows]
+
+
+def _deserialize_interview_prep(row: sqlite3.Row | None) -> dict | None:
+    if not row:
+        return None
+    data = dict(row)
+    for src_key, dst_key in (
+        ("core_questions_json", "core_questions"),
+        ("gap_defenses_json", "gap_defenses"),
+        ("reverse_questions_json", "reverse_questions"),
+    ):
+        try:
+            parsed = json.loads(data.get(src_key) or "[]")
+            data[dst_key] = parsed if isinstance(parsed, list) else []
+        except Exception:
+            data[dst_key] = []
+    return data
+
+
+def get_interview_prep(conn: sqlite3.Connection, job_id: str) -> dict | None:
+    """Fetch persisted interview prep card for a job."""
+    row = conn.execute(
+        "SELECT * FROM interview_preps WHERE job_id = ?",
+        (str(job_id),),
+    ).fetchone()
+    return _deserialize_interview_prep(row)
+
+
+def upsert_interview_prep(
+    conn: sqlite3.Connection,
+    job_id: str,
+    *,
+    source: str,
+    opening_pitch: str,
+    core_questions: list[dict],
+    gap_defenses: list[dict],
+    reverse_questions: list[str],
+    markdown: str,
+    notes: str | None = None,
+) -> dict:
+    """Insert or update an interview prep card while preserving user notes unless overridden."""
+    existing = get_interview_prep(conn, job_id)
+    final_notes = notes if notes is not None else str((existing or {}).get("notes") or "")
+    conn.execute(
+        """
+        INSERT INTO interview_preps (
+            job_id, source, opening_pitch,
+            core_questions_json, gap_defenses_json, reverse_questions_json,
+            notes, markdown, created_at, updated_at
+        )
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
+        ON CONFLICT(job_id) DO UPDATE SET
+            source = excluded.source,
+            opening_pitch = excluded.opening_pitch,
+            core_questions_json = excluded.core_questions_json,
+            gap_defenses_json = excluded.gap_defenses_json,
+            reverse_questions_json = excluded.reverse_questions_json,
+            notes = excluded.notes,
+            markdown = excluded.markdown,
+            updated_at = CURRENT_TIMESTAMP
+        """,
+        (
+            str(job_id),
+            str(source or "rule"),
+            str(opening_pitch or ""),
+            json.dumps(core_questions, ensure_ascii=False),
+            json.dumps(gap_defenses, ensure_ascii=False),
+            json.dumps(reverse_questions, ensure_ascii=False),
+            final_notes,
+            str(markdown or ""),
+        ),
+    )
+    conn.commit()
+    return get_interview_prep(conn, job_id) or {}
+
+
+def update_interview_prep_notes(
+    conn: sqlite3.Connection,
+    job_id: str,
+    notes: str,
+    *,
+    markdown: str | None = None,
+) -> dict | None:
+    """Update user notes (and refreshed markdown) on an existing interview prep card."""
+    if markdown is None:
+        cursor = conn.execute(
+            "UPDATE interview_preps SET notes = ?, updated_at = CURRENT_TIMESTAMP WHERE job_id = ?",
+            (str(notes or ""), str(job_id)),
+        )
+    else:
+        cursor = conn.execute(
+            "UPDATE interview_preps SET notes = ?, markdown = ?, updated_at = CURRENT_TIMESTAMP WHERE job_id = ?",
+            (str(notes or ""), str(markdown or ""), str(job_id)),
+        )
+    conn.commit()
+    if cursor.rowcount <= 0:
+        return None
+    return get_interview_prep(conn, job_id)

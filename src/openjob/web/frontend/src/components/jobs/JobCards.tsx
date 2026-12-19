@@ -1,9 +1,10 @@
 import { humanizeScoreReason } from "@/lib/format"
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { Eye, ExternalLink, XCircle, CheckCircle2, History, MessageCircle, Building2, FileText, ChevronDown } from 'lucide-react'
+import { Eye, ExternalLink, XCircle, CheckCircle2, History, MessageCircle, Building2, FileText, ChevronDown, BookOpen } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Modal } from '@/components/ui/Modal'
+import { InterviewPrepModal } from '@/components/jobs/InterviewPrepModal'
 import { useToast } from '@/components/ui/ToastProvider'
 import { extractApiError } from '@/lib/api'
 import { CompanyAvatar } from '@/components/jobs/CompanyAvatar'
@@ -304,6 +305,7 @@ function safeJobExternalHref(url?: string | null): string | null {
 /** 岗位详情弹窗：基于原生 Top Layer <dialog>，支持 Esc/遮罩关闭且不因轮询抢焦点 */
 export function JobDetailModal({ job, onClose, onMutated }: JobDetailModalProps) {
   const [jdExpanded, setJdExpanded] = useState(false)
+  const [prepOpen, setPrepOpen] = useState(false)
   const externalHref = safeJobExternalHref(job.url)
 
   return (
@@ -324,6 +326,13 @@ export function JobDetailModal({ job, onClose, onMutated }: JobDetailModalProps)
           <p className="mt-1 text-sm text-muted">{job.salary || '薪资未填'} · {job.city || '城市未填'} · {getStatusLabel(job.status)}</p>
         </div>
         <div className="flex shrink-0 flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setPrepOpen(true)}
+            className="inline-flex h-8 items-center gap-1.5 rounded-control border border-card-border bg-card px-3 text-xs font-semibold text-foreground transition-soft hover:border-primary/40 hover:bg-accent-soft hover:text-primary"
+          >
+            <BookOpen className="h-3.5 w-3.5" />面试准备卡
+          </button>
           <Link
             to={`/resume?job=${encodeURIComponent(job.id)}`}
             onClick={onClose}
@@ -404,6 +413,13 @@ export function JobDetailModal({ job, onClose, onMutated }: JobDetailModalProps)
         <HistoryTimeline jobId={job.id} />
       </div>
       <WelfareVerifyBlock jobId={job.id} jd={job.jd || ''} />
+      <InterviewPrepModal
+        open={prepOpen}
+        jobId={job.id}
+        company={job.company}
+        jobTitle={job.title}
+        onClose={() => setPrepOpen(false)}
+      />
     </Modal>
   )
 }

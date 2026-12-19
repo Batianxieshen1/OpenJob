@@ -7,7 +7,8 @@ import { LoadingState } from '@/components/ui/Loading'
 import { useToast } from '@/components/ui/ToastProvider'
 import { extractApiError } from '@/lib/api'
 import { getStatusLabel } from '@/lib/status'
-import { Award, Ban, CalendarCheck, Check, CheckCheck, ClipboardCopy, FileText, Inbox, Link2, RotateCcw, Sparkles, XCircle } from 'lucide-react'
+import { Award, Ban, BookOpen, CalendarCheck, Check, CheckCheck, ClipboardCopy, FileText, Inbox, Link2, RotateCcw, Sparkles, XCircle } from 'lucide-react'
+import { InterviewPrepModal } from '@/components/jobs/InterviewPrepModal'
 import { parseUtc } from "@/lib/datetime"
 import { cn } from '@/lib/utils'
 
@@ -70,6 +71,7 @@ export default function InboxPage() {
   const [linkJobId, setLinkJobId] = useState('')
   const [linkResults, setLinkResults] = useState<Array<{ id: string; company: string; title: string; score: number }>>([])
   const [linkSearching, setLinkSearching] = useState(false)
+  const [prepTarget, setPrepTarget] = useState<{ jobId: string; company: string; title: string } | null>(null)
   const copyTimerRef = useRef<number | null>(null)
   const searchAbortRef = useRef<AbortController | null>(null)
   const searchTimerRef = useRef<number | null>(null)
@@ -158,7 +160,14 @@ export default function InboxPage() {
       })
       const payload = await res.json().catch(() => null)
       if (!res.ok) throw new Error(extractApiError(payload, '状态推进失败'))
-      toast({ title: `已更新为「${label}」`, description: `${conv.company || '该岗位'} 状态已同步`, tone: 'success' })
+      toast({
+        title: `已更新为「${label}」`,
+        description:
+          targetStatus === 'interview'
+            ? `${conv.company || '该岗位'} 已标记约面，可立即点击「面试准备卡」生成备考提纲`
+            : `${conv.company || '该岗位'} 状态已同步`,
+        tone: 'success',
+      })
       await load()
     } catch (err) {
       const msg = err instanceof Error ? err.message : '状态推进失败'
@@ -497,13 +506,34 @@ export default function InboxPage() {
                       <Ban className="h-3.5 w-3.5" />
                       HR 不合适
                     </button>
-                    <Link
-                      to={`/resume?job=${encodeURIComponent(conv.job_id)}`}
-                      className="ml-auto inline-flex h-7 items-center gap-1 rounded-full border border-card-border bg-card px-2.5 font-medium text-muted transition-soft hover:border-primary/40 hover:text-primary"
-                    >
-                      <FileText className="h-3.5 w-3.5" />
-                      去定制简历
-                    </Link>
+                    <div className="ml-auto flex flex-wrap items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setPrepTarget({
+                            jobId: conv.job_id!,
+                            company: conv.company || '',
+                            title: conv.job_title || '',
+                          })
+                        }
+                        className={cn(
+                          'inline-flex h-7 items-center gap-1 rounded-full border px-2.5 font-medium transition-soft',
+                          jobStatus === 'interview' || isInterviewish(conv)
+                            ? 'border-primary/40 bg-accent-soft text-primary hover:bg-primary hover:text-white'
+                            : 'border-card-border bg-card text-foreground hover:border-primary/40 hover:text-primary',
+                        )}
+                      >
+                        <BookOpen className="h-3.5 w-3.5" />
+                        面试准备卡
+                      </button>
+                      <Link
+                        to={`/resume?job=${encodeURIComponent(conv.job_id)}`}
+                        className="inline-flex h-7 items-center gap-1 rounded-full border border-card-border bg-card px-2.5 font-medium text-muted transition-soft hover:border-primary/40 hover:text-primary"
+                      >
+                        <FileText className="h-3.5 w-3.5" />
+                        去定制简历
+                      </Link>
+                    </div>
                   </div>
                 )}
 
@@ -624,6 +654,14 @@ export default function InboxPage() {
           })}
         </section>
       )}
+
+      <InterviewPrepModal
+        open={prepTarget !== null}
+        jobId={prepTarget?.jobId ?? null}
+        company={prepTarget?.company}
+        jobTitle={prepTarget?.title}
+        onClose={() => setPrepTarget(null)}
+      />
     </div>
   )
 }

@@ -9,6 +9,7 @@ export type ConfigSectionKey =
   | 'monitor'
   | 'follow_up'
   | 'dedup'
+  | 'appearance'
 
 export interface ConfigSectionMeta {
   key: ConfigSectionKey
@@ -77,6 +78,12 @@ export const CONFIG_SECTIONS: ConfigSectionMeta[] = [
     label: '去重与历史',
     group: 'advanced',
     keywords: ['去重', '历史', '重复', '文件', 'dedup', 'history'],
+  },
+  {
+    key: 'appearance',
+    label: '外观与开机画面',
+    group: 'advanced',
+    keywords: ['外观', '开机', '启动页', '动画', '寄语', '日签', '问候', '励志', '主题', 'splash', 'greeting'],
   },
 ]
 

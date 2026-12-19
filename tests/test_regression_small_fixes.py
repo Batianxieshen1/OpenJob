@@ -68,6 +68,7 @@ class VersionMetadataTests(unittest.TestCase):
         self.assertIn(f'version = "{expected}"', pyproject)
         self.assertEqual(frontend_pkg["version"], expected)
         self.assertEqual(json.loads(health())["version"], expected)
+        self.assertIn(f"v{expected}", sidebar_source)
         self.assertIn(f"v{major_minor}", sidebar_source)
         self.assertNotIn("v2.3.1", sidebar_source)
 
@@ -174,6 +175,8 @@ class ConfigValidationTests(unittest.TestCase):
             side_effect=["job-target-1", "job-target-2"],
         ) as new_tab, \
              patch.object(monitor, "wait_for_load"), \
+             patch.object(monitor, "_inspect_monitor_page", return_value=None), \
+             patch.object(monitor, "get_page_info", return_value=None), \
              patch.object(monitor, "click", return_value=False), \
              patch.object(monitor, "close_tab"), \
              patch.object(monitor, "_open_conversation_from_chat_list", return_value=None), \

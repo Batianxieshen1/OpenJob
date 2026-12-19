@@ -80,6 +80,7 @@ export function Header() {
   const [theme, setTheme] = useState<Theme>(resolveInitialTheme)
   const [now, setNow] = useState(() => new Date())
   const [serviceOnline, setServiceOnline] = useState<boolean>(true)
+  const [demoMode, setDemoMode] = useState<boolean>(false)
   const [sendWindows, setSendWindows] = useState<string[]>(DEFAULT_SEND_WINDOWS)
   const [confirmCount, setConfirmCount] = useState<number>(0)
   const [inboxCount, setInboxCount] = useState<number>(0)
@@ -121,7 +122,12 @@ export function Header() {
     const checkHealth = async () => {
       try {
         const res = await fetch('/api/health', { cache: 'no-store' })
-        if (alive) setServiceOnline(res.ok)
+        if (!alive) return
+        setServiceOnline(res.ok)
+        if (res.ok) {
+          const data = await res.json().catch(() => null)
+          if (alive) setDemoMode(Boolean(data?.demo_mode))
+        }
       } catch {
         if (alive) setServiceOnline(false)
       }
@@ -268,6 +274,15 @@ export function Header() {
             Ctrl K
           </kbd>
         </button>
+        {demoMode && (
+          <span
+            className="inline-flex h-6 items-center gap-1.5 rounded-full border border-primary/35 bg-accent-soft px-2.5 text-[11px] font-semibold text-primary"
+            title="离线演示模式：使用内置脱敏数据，不触碰真实配置与数据库，已拦截对外发送与浏览器操作"
+          >
+            <span className="h-1.5 w-1.5 rounded-full bg-primary" />
+            演示模式
+          </span>
+        )}
         <div
           className="hidden h-4 items-center gap-1.5 md:flex"
           title={serviceOnline ? '本地服务运行正常' : '本地服务连接异常，请确认 openjob web 正在运行'}

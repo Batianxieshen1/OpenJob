@@ -7,6 +7,27 @@ export interface DailyGreeting {
   quote: string
   /** 选中的词条索引，便于测试与调试 */
   index: number
+  /** 是否来自用户自定义语库 */
+  isCustom?: boolean
+}
+
+export type SplashMode = 'daily' | 'off'
+
+export interface SplashPrefs {
+  /** 开机画面显示模式：daily=每天首次打开播放一次；off=关闭自动播放（仍可手动重播） */
+  mode: SplashMode
+  /** 用户自定义的每日寄语列表（每行一句） */
+  customQuotes: string[]
+  /** 为 true 且存在自定义寄语时，仅轮播用户自己的句子；否则与内置 36 句一起轮播 */
+  customOnly: boolean
+}
+
+export const SPLASH_PREFS_STORAGE_KEY = 'openjob-splash-prefs'
+
+export const DEFAULT_SPLASH_PREFS: SplashPrefs = {
+  mode: 'daily',
+  customQuotes: [],
+  customOnly: false,
 }
 
 /** 36 句 OpenJob 晨刊日签：克制、清醒、温暖、零说教，连续一个多月每天不重样 */
@@ -49,6 +70,71 @@ export const DAILY_QUOTES: readonly string[] = [
   '新的一页已展开，愿今天合适的岗位更快找到你',
 ] as const
 
+/** 按行清洗用户自定义寄语：去空白、去末尾多余句号、去重并限制合理条数与单句长度 */
+export function parseCustomQuotes(rawText: string): string[] {
+  const seen = new Set<string>()
+  const out: string[] = []
+  for (const line of String(rawText || '').split(/\r?\n/)) {
+    const cleaned = line.trim().replace(/[。\.]+$/u, '').trim()
+    if (!cleaned) continue
+    const capped = cleaned.slice(0, 48)
+    if (seen.has(capped)) continue
+    seen.add(capped)
+    out.push(capped)
+    if (out.length >= 60) break
+  }
+  return out
+}
+
+export function normalizeSplashPrefs(raw: unknown): SplashPrefs {
+  if (!raw || typeof raw !== 'object') return { ...DEFAULT_SPLASH_PREFS }
+  const obj = raw as Record<string, unknown>
+  const mode: SplashMode = obj.mode === 'off' ? 'off' : 'daily'
+  const customQuotes = Array.isArray(obj.customQuotes)
+    ? parseCustomQuotes(obj.customQuotes.map(item => String(item ?? '')).join('\n'))
+    : []
+  const customOnly = Boolean(obj.customOnly)
+  return { mode, customQuotes, customOnly }
+}
+
+export function loadSplashPrefs(): SplashPrefs {
+  try {
+    if (typeof window === 'undefined' || !window.localStorage) return { ...DEFAULT_SPLASH_PREFS }
+    const raw = window.localStorage.getItem(SPLASH_PREFS_STORAGE_KEY)
+    if (!raw) return { ...DEFAULT_SPLASH_PREFS }
+    return normalizeSplashPrefs(JSON.parse(raw))
+  } catch {
+    return { ...DEFAULT_SPLASH_PREFS }
+  }
+}
+
+export function saveSplashPrefs(prefs: SplashPrefs): SplashPrefs {
+  const normalized = normalizeSplashPrefs(prefs)
+  try {
+    if (typeof window !== 'undefined' && window.localStorage) {
+      window.localStorage.setItem(SPLASH_PREFS_STORAGE_KEY, JSON.stringify(normalized))
+    }
+  } catch {
+    /* 浏览器禁用 localStorage 时静默忽略 */
+  }
+  return normalized
+}
+
+/** 计算当前生效的寄语池 */
+export function getEffectiveQuotePool(prefs: SplashPrefs = DEFAULT_SPLASH_PREFS): {
+  quotes: readonly string[]
+  customCount: number
+} {
+  const custom = prefs.customQuotes || []
+  if (custom.length > 0 && prefs.customOnly) {
+    return { quotes: custom, customCount: custom.length }
+  }
+  if (custom.length > 0) {
+    return { quotes: [...custom, ...DAILY_QUOTES], customCount: custom.length }
+  }
+  return { quotes: DAILY_QUOTES, customCount: 0 }
+}
+
 /** 按本地小时返回自然克制的时段问候 */
 export function getTimeSalutation(date: Date = new Date()): string {
   const hour = date.getHours()
@@ -70,16 +156,24 @@ export function getDayOfYear(date: Date = new Date()): number {
 /** 获取当日晨刊问候与日签：
  *  - 同一天自然打开始终得到同一句「今日专属日签」；
  *  - 跨年与连续多日平滑轮换，连续 36 天零重复；
+ *  - 若用户配置了自定义寄语，自动合并或优先展示；
  *  - 手动重播时传入 seedOffset > 0 可顺次翻阅不同语句。 */
-export function getDailyGreeting(date: Date = new Date(), seedOffset = 0): DailyGreeting {
+export function getDailyGreeting(
+  date: Date = new Date(),
+  seedOffset = 0,
+  prefs?: SplashPrefs,
+): DailyGreeting {
   const dayOfYear = getDayOfYear(date)
-  const total = DAILY_QUOTES.length
+  const resolvedPrefs = prefs ?? loadSplashPrefs()
+  const { quotes, customCount } = getEffectiveQuotePool(resolvedPrefs)
+  const total = quotes.length
   const baseSeed = date.getFullYear() * 367 + dayOfYear
   const index = (((baseSeed + seedOffset) % total) + total) % total
   return {
     salutation: getTimeSalutation(date),
     issueCode: `NO.${String(dayOfYear).padStart(3, '0')}`,
-    quote: DAILY_QUOTES[index],
+    quote: quotes[index],
     index,
+    isCustom: index < customCount,
   }
 }

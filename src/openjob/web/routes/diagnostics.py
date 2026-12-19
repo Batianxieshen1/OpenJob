@@ -46,7 +46,11 @@ def _format_sse(event: str, payload: dict) -> bytes:
 def register(app, srv) -> dict:
 	@app.route("/api/health")
 	def health():
-		return srv._json_response({"status": "ok", "version": __version__})
+		return srv._json_response({
+			"status": "ok",
+			"version": __version__,
+			"demo_mode": bool(getattr(srv, "DEMO_MODE", False)),
+		})
 
 	@app.route("/api/contracts")
 	def api_contracts():

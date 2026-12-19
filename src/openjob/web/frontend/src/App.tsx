@@ -8,6 +8,7 @@ import { GlobalTaskDock } from './components/layout/GlobalTaskDock'
 import { SplashScreen } from './components/SplashScreen'
 import { OnboardingWizard } from './components/onboarding/OnboardingWizard'
 import { ToastProvider } from './components/ui/ToastProvider'
+import { loadSplashPrefs } from './lib/dailyGreetings'
 
 const ROUTE_TITLES: Record<string, string> = {
   '/': '工作台 | OpenJob',
@@ -73,6 +74,7 @@ export default function App() {
       if (new URLSearchParams(window.location.search).get('splash') === '1') {
         return !window.matchMedia('(prefers-reduced-motion: reduce)').matches
       }
+      if (loadSplashPrefs().mode === 'off') return false
       // 本地日（非 UTC）：UTC 日期会让凌晨 0-8 点被算作"昨天"而跳过进入页
       const today = new Date().toLocaleDateString('sv-SE')
       if (localStorage.getItem('openjob-splash-seen') === today) return false

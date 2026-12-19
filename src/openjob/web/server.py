@@ -131,6 +131,15 @@ mimetypes.add_type("text/css", ".css", strict=True)
 app = Bottle()
 
 
+_DEMO_BLOCKED_POST_PATHS = {
+	"/api/workbench/task",
+	"/api/workbench/deliver",
+	"/api/scoring/start",
+	"/api/browser/launch",
+	"/api/cities/refresh",
+}
+
+
 @app.hook("before_request")
 def _enforce_local_request_security():
 	ok, reason = validate_local_request(
@@ -143,6 +152,28 @@ def _enforce_local_request_security():
 		response.status = 403
 		response.content_type = "application/json; charset=utf-8"
 		abort(403, json.dumps({"error": reason}, ensure_ascii=False))
+	if DEMO_MODE and request.method.upper() == "POST" and request.path in _DEMO_BLOCKED_POST_PATHS:
+		response.status = 400
+		response.content_type = "application/json; charset=utf-8"
+		abort(
+			400,
+			json.dumps(
+				{
+					"error": "当前为离线演示模式，已拦截真实浏览器与对外发送操作；其余确认分拣、简历微调、回复关联、约面准备卡、周报与体检均可自由体验。",
+					"demo_mode": True,
+				},
+				ensure_ascii=False,
+			),
+		)
+
+
+@app.error(400)
+def _error_400(error):
+	response.content_type = "application/json; charset=utf-8"
+	body = str(getattr(error, "body", "") or "").strip()
+	if body.startswith("{"):
+		return body
+	return json.dumps({"error": body or "请求参数无效"}, ensure_ascii=False)
 
 
 @app.error(403)
@@ -199,6 +230,13 @@ BASE_DIR = _default_base_dir()
 DATA_DIR = BASE_DIR / "data"
 RESUME_DIR = DATA_DIR / "resumes"
 CONFIG_PATH = BASE_DIR / "config.yaml"
+DEMO_MODE = False
+
+
+def set_demo_mode(enabled: bool) -> None:
+	"""Toggle offline demo mode (blocks real browser launch / external sends)."""
+	global DEMO_MODE
+	DEMO_MODE = bool(enabled)
 
 
 def set_base_dir(base_dir: Path | str) -> None:

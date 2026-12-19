@@ -408,15 +408,27 @@ def monitor(ctx: click.Context, once: bool, interval: int | None) -> None:
 @cli.command()
 @click.option("--port", "-p", default=8686, help="服务端口（默认 8686）")
 @click.option("--no-open", is_flag=True, help="不自动打开浏览器")
+@click.option("--demo", is_flag=True, help="启动离线演示模式（使用内置脱敏数据，无需配置 API Key 或浏览器）")
 @click.pass_context
-def web(ctx: click.Context, port: int, no_open: bool) -> None:
+def web(ctx: click.Context, port: int, no_open: bool, demo: bool) -> None:
     """启动 Web Dashboard（本地看板 + 配置管理）"""
-    from openjob.web.server import run_server, set_base_dir
+    from openjob.web.server import run_server, set_base_dir, set_demo_mode
 
-    set_base_dir(ctx.obj["base_dir"])
-    console.print("[bold cyan]═══ OpenJob Web Dashboard ═══[/bold cyan]")
-    console.print(f"[dim]http://127.0.0.1:{port}[/dim]")
-    console.print()
+    if demo:
+        from openjob.web.demo_seed import prepare_demo_workspace
+
+        demo_dir = prepare_demo_workspace()
+        set_base_dir(demo_dir)
+        set_demo_mode(True)
+        console.print("[bold cyan]═══ OpenJob Web Dashboard（离线演示模式）═══[/bold cyan]")
+        console.print(f"[dim]http://127.0.0.1:{port} · 已载入内置脱敏演示数据，不触碰真实配置与数据库[/dim]")
+        console.print()
+    else:
+        set_demo_mode(False)
+        set_base_dir(ctx.obj["base_dir"])
+        console.print("[bold cyan]═══ OpenJob Web Dashboard ═══[/bold cyan]")
+        console.print(f"[dim]http://127.0.0.1:{port}[/dim]")
+        console.print()
     run_server(host="127.0.0.1", port=port, open_browser=not no_open)
 
 

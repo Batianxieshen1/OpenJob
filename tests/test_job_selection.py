@@ -52,6 +52,11 @@ def _job(job_id: str, title: str = "Engineer") -> dict:
 
 
 class JobSelectionTests(unittest.TestCase):
+    def setUp(self):
+        patcher = patch("openjob.executor.sender.get_page_targets", return_value=[])
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
     def test_chat_button_script_prefers_real_anchor_over_visible_wrapper(self):
         script = CHAT_BUTTON_SCRIPT_FOR_TESTS
 
@@ -841,6 +846,7 @@ class JobSelectionTests(unittest.TestCase):
                     "interval_min": 0,
                     "interval_max": 0,
                     "browse_before_greet": False,
+                    "rest_day_probability": 0,
                 }
             }
 

@@ -11,6 +11,7 @@ import { extractApiError } from '@/lib/api'
 import { CityMultiSelect, type CityOption } from '@/components/config/CityMultiSelect'
 import { BaseResumes } from '@/components/config/BaseResumes'
 import { ResumeMaterials } from '@/components/config/ResumeMaterials'
+import { SplashPrefsPanel } from '@/components/config/SplashPrefsPanel'
 import { Card } from '@/components/ui/card'
 import { Save, RotateCcw, Upload, Trash2, ChevronDown, ChevronRight, Compass, CheckCircle2, Circle, RefreshCw, Search, X } from 'lucide-react'
 import { useMemo, useState, useEffect } from 'react'
@@ -1168,6 +1169,11 @@ export default function ConfigPage() {
               <Input value={config.dedup?.history_file || ''} onChange={e => updateConfig('dedup.history_file', e.target.value)} />
             </Field>
           </div>
+        </SectionCard>
+
+        {/* Appearance & Splash Section */}
+        <SectionCard title="外观与开机画面" sectionKey="appearance" expanded={expandedSections} toggle={toggleSection} visible={matchedSections.has('appearance')} forceOpen={isFilteringSections}>
+          <SplashPrefsPanel />
         </SectionCard>
 
         <ConfirmDialog

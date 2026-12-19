@@ -1,6 +1,13 @@
 import { describe, it } from 'node:test'
 import assert from 'node:assert/strict'
-import { DAILY_QUOTES, getDailyGreeting, getDayOfYear, getTimeSalutation } from '@/lib/dailyGreetings'
+import {
+  DAILY_QUOTES,
+  getDailyGreeting,
+  getDayOfYear,
+  getEffectiveQuotePool,
+  getTimeSalutation,
+  parseCustomQuotes,
+} from '@/lib/dailyGreetings'
 
 describe('dailyGreetings', () => {
   it('returns distinct time-of-day salutations across all 24 hours', () => {
@@ -36,5 +43,25 @@ describe('dailyGreetings', () => {
     for (const q of DAILY_QUOTES) {
       assert.ok(q.length >= 10 && q.length <= 28, `Quote length out of ideal display range: ${q}`)
     }
+  })
+
+  it('parses custom quotes cleanly and supports custom-only or mixed rotation', () => {
+    const parsed = parseCustomQuotes('  专注当下。\n\n专注当下\n保持节奏...\n')
+    assert.deepEqual(parsed, ['专注当下', '保持节奏'])
+
+    const mixed = getEffectiveQuotePool({ mode: 'daily', customQuotes: parsed, customOnly: false })
+    assert.equal(mixed.quotes.length, DAILY_QUOTES.length + 2)
+    assert.equal(mixed.customCount, 2)
+
+    const onlyCustom = getEffectiveQuotePool({ mode: 'daily', customQuotes: parsed, customOnly: true })
+    assert.deepEqual(onlyCustom.quotes, parsed)
+
+    const picked = getDailyGreeting(new Date(2026, 11, 19, 9, 0), 0, {
+      mode: 'daily',
+      customQuotes: ['自定义专属寄语测试'],
+      customOnly: true,
+    })
+    assert.equal(picked.quote, '自定义专属寄语测试')
+    assert.equal(picked.isCustom, true)
   })
 })

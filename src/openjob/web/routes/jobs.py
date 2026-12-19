@@ -694,3 +694,100 @@ def register(app, srv) -> None:
 			return static_file(resume_path.name, root=str(resume_path.parent), download=resume_path.name)
 		finally:
 			db.close()
+
+	@app.route("/api/jobs/<job_id>/interview-prep")
+	def api_job_interview_prep_get(job_id):
+		"""读取该岗位已保存的约面准备卡。"""
+		from openjob.db import get_interview_prep
+
+		db = srv._get_web_db()
+		try:
+			row = db.execute(
+				"SELECT id, title, company, city, salary, score, status FROM jobs WHERE id = ? AND deleted_at IS NULL",
+				(job_id,),
+			).fetchone()
+			if not row:
+				return srv._api_error("JOB_NOT_FOUND", "岗位不存在或已进入回收站", status_code=404)
+			prep = get_interview_prep(db, str(job_id))
+			return srv._api_envelope({
+				"job": dict(row),
+				"exists": prep is not None,
+				"prep": prep,
+			})
+		finally:
+			db.close()
+
+	@app.route("/api/jobs/<job_id>/interview-prep", method="POST")
+	def api_job_interview_prep_generate(job_id):
+		"""按岗位 JD、评分理由与最新定制简历生成（或重新生成）约面准备卡。"""
+		from openjob.ai.interview_prep import generate_or_load_interview_prep
+
+		try:
+			body = srv._parse_json_object()
+		except ValueError as exc:
+			return srv._api_error("INVALID_REQUEST", str(exc), status_code=400)
+		regenerate = bool(body.get("regenerate", False))
+		db = srv._get_web_db()
+		try:
+			row = db.execute(
+				"SELECT * FROM jobs WHERE id = ? AND deleted_at IS NULL",
+				(job_id,),
+			).fetchone()
+			if not row:
+				return srv._api_error("JOB_NOT_FOUND", "岗位不存在或已进入回收站", status_code=404)
+			job = dict(row)
+			config = srv.load_config(srv.CONFIG_PATH)
+			prep, notice = generate_or_load_interview_prep(
+				db,
+				job,
+				config,
+				regenerate=regenerate,
+				demo_mode=bool(getattr(srv, "DEMO_MODE", False)),
+			)
+			return srv._api_envelope({
+				"job": {
+					"id": job["id"],
+					"title": job.get("title"),
+					"company": job.get("company"),
+					"city": job.get("city"),
+					"salary": job.get("salary"),
+					"score": job.get("score"),
+					"status": job.get("status"),
+				},
+				"exists": True,
+				"prep": prep,
+				"notice": notice,
+			})
+		finally:
+			db.close()
+
+	@app.route("/api/jobs/<job_id>/interview-prep/notes", method="PUT")
+	def api_job_interview_prep_notes(job_id):
+		"""保存用户面试笔记并同步刷新可复制 Markdown。"""
+		from openjob.ai.interview_prep import render_interview_prep_markdown
+		from openjob.db import get_interview_prep, update_interview_prep_notes
+
+		try:
+			body = srv._parse_json_object(allow_empty=False)
+		except ValueError as exc:
+			return srv._api_error("INVALID_REQUEST", str(exc), status_code=400)
+		notes = str(body.get("notes") or "")
+		if len(notes) > 8000:
+			return srv._api_error("INVALID_REQUEST", "面试笔记过长（最多 8000 字）", status_code=400)
+
+		db = srv._get_web_db()
+		try:
+			row = db.execute(
+				"SELECT * FROM jobs WHERE id = ? AND deleted_at IS NULL",
+				(job_id,),
+			).fetchone()
+			if not row:
+				return srv._api_error("JOB_NOT_FOUND", "岗位不存在或已进入回收站", status_code=404)
+			existing = get_interview_prep(db, str(job_id))
+			if not existing:
+				return srv._api_error("PREP_NOT_FOUND", "请先生成约面准备卡后再保存笔记", status_code=404)
+			refreshed_md = render_interview_prep_markdown(dict(row), {**existing, "notes": notes})
+			updated = update_interview_prep_notes(db, str(job_id), notes, markdown=refreshed_md)
+			return srv._api_envelope({"prep": updated})
+		finally:
+			db.close()
