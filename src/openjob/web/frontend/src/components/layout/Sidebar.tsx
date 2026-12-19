@@ -112,8 +112,8 @@ export function Sidebar({ pendingReplies: pendingRepliesProp }: SidebarProps) {
       </nav>
 
       {/* 底部版本标识：矮窗口下隐藏，避免把配置图标挤出可视区 */}
-      <div className="mt-2 hidden shrink-0 text-[10px] font-semibold text-muted-3 [@media(min-height:680px)]:block" title="OpenJob v1.0">
-        v1.0
+      <div className="mt-2 hidden shrink-0 text-[10px] font-semibold text-muted-3 [@media(min-height:680px)]:block" title="OpenJob v1.3.0">
+        v1.3
       </div>
     </aside>
   )

@@ -72,9 +72,12 @@ export default function InboxPage() {
   const [linkSearching, setLinkSearching] = useState(false)
   const copyTimerRef = useRef<number | null>(null)
   const searchAbortRef = useRef<AbortController | null>(null)
+  const searchTimerRef = useRef<number | null>(null)
+  const lastSearchedKeyRef = useRef('')
 
   useEffect(() => () => {
     if (copyTimerRef.current !== null) window.clearTimeout(copyTimerRef.current)
+    if (searchTimerRef.current !== null) window.clearTimeout(searchTimerRef.current)
     searchAbortRef.current?.abort()
   }, [])
 
@@ -200,14 +203,20 @@ export default function InboxPage() {
     }
   }
 
-  const searchJobsForLink = useCallback(async (keyword: string) => {
+  const searchJobsForLink = useCallback(async (keyword: string, searchKey?: string) => {
     const kw = keyword.trim()
+    if (searchTimerRef.current !== null) {
+      window.clearTimeout(searchTimerRef.current)
+      searchTimerRef.current = null
+    }
     searchAbortRef.current?.abort()
     if (!kw) {
+      lastSearchedKeyRef.current = ''
       setLinkResults([])
       setLinkSearching(false)
       return
     }
+    if (searchKey) lastSearchedKeyRef.current = searchKey
     const controller = new AbortController()
     searchAbortRef.current = controller
     setLinkSearching(true)
@@ -232,21 +241,56 @@ export default function InboxPage() {
     }
   }, [])
 
-  // 防抖：停止输入 300ms 后再搜索，避免每个击键一次请求
+  const closeLinkPanel = useCallback(() => {
+    if (searchTimerRef.current !== null) {
+      window.clearTimeout(searchTimerRef.current)
+      searchTimerRef.current = null
+    }
+    searchAbortRef.current?.abort()
+    lastSearchedKeyRef.current = ''
+    setLinkTarget(null)
+    setLinkJobId('')
+    setLinkResults([])
+    setLinkSearching(false)
+  }, [])
+
+  // 防抖：停止输入 300ms 后再搜索；已由打开预填/回车/按钮立即触发过同一关键字时跳过，避免重复请求
   useEffect(() => {
     if (!linkTarget) return
-    if (!linkJobId.trim()) {
+    const kw = linkJobId.trim()
+    if (!kw) {
+      if (searchTimerRef.current !== null) {
+        window.clearTimeout(searchTimerRef.current)
+        searchTimerRef.current = null
+      }
       searchAbortRef.current?.abort()
+      lastSearchedKeyRef.current = ''
       setLinkResults([])
+      setLinkSearching(false)
       return
     }
-    const timer = window.setTimeout(() => { void searchJobsForLink(linkJobId) }, 300)
-    return () => window.clearTimeout(timer)
+    const key = `${linkTarget.id}:${kw}`
+    if (lastSearchedKeyRef.current === key) return
+    searchTimerRef.current = window.setTimeout(() => {
+      searchTimerRef.current = null
+      void searchJobsForLink(kw, key)
+    }, 300)
+    return () => {
+      if (searchTimerRef.current !== null) {
+        window.clearTimeout(searchTimerRef.current)
+        searchTimerRef.current = null
+      }
+    }
   }, [linkTarget, linkJobId, searchJobsForLink])
 
   const link = async (jobId?: string) => {
     const target = (jobId || linkJobId).trim()
     if (!linkTarget || !target) return
+    if (searchTimerRef.current !== null) {
+      window.clearTimeout(searchTimerRef.current)
+      searchTimerRef.current = null
+    }
+    searchAbortRef.current?.abort()
     setBusyId(linkTarget.id)
     try {
       const res = await fetch(`/api/conversations/${linkTarget.id}/link`, {
@@ -256,9 +300,7 @@ export default function InboxPage() {
       })
       const payload = await res.json().catch(() => null)
       if (!res.ok) throw new Error(extractApiError(payload, '关联失败'))
-      setLinkTarget(null)
-      setLinkJobId('')
-      setLinkResults([])
+      closeLinkPanel()
       toast({ title: '岗位关联成功', tone: 'success' })
       await load()
     } catch (err) {
@@ -398,7 +440,11 @@ export default function InboxPage() {
                           setLinkTarget(conv)
                           setLinkJobId(prefill)
                           setNotice('')
-                          if (prefill) void searchJobsForLink(prefill)
+                          if (prefill) void searchJobsForLink(prefill, `${conv.id}:${prefill}`)
+                          else {
+                            lastSearchedKeyRef.current = ''
+                            setLinkResults([])
+                          }
                         }}
                       >
                         <Link2 className="mr-2 h-4 w-4" />关联岗位
@@ -469,13 +515,31 @@ export default function InboxPage() {
                         id={`link-job-${conv.id}`}
                         value={linkJobId}
                         onChange={event => setLinkJobId(event.target.value)}
-                        placeholder="例如：星河智算 / 产品经理"
+                        onKeyDown={event => {
+                          if (event.key === 'Enter' && !event.nativeEvent.isComposing) {
+                            event.preventDefault()
+                            const kw = linkJobId.trim()
+                            if (kw) void searchJobsForLink(kw, `${conv.id}:${kw}`)
+                          } else if (event.key === 'Escape') {
+                            event.preventDefault()
+                            closeLinkPanel()
+                          }
+                        }}
+                        placeholder="例如：星河智算 / 产品经理（回车立即搜索）"
                         className="flex-1 rounded-lg border border-card-border bg-card px-3 py-1.5 text-sm outline-none focus:border-primary"
                       />
-                      <Button variant="secondary" size="sm" disabled={linkSearching} onClick={() => void searchJobsForLink(linkJobId)}>
+                      <Button
+                        variant="secondary"
+                        size="sm"
+                        disabled={linkSearching}
+                        onClick={() => {
+                          const kw = linkJobId.trim()
+                          void searchJobsForLink(kw, kw ? `${conv.id}:${kw}` : '')
+                        }}
+                      >
                         {linkSearching ? '搜索中…' : '搜索'}
                       </Button>
-                      <Button variant="secondary" size="sm" onClick={() => { setLinkTarget(null); setLinkResults([]) }}>取消</Button>
+                      <Button variant="secondary" size="sm" onClick={closeLinkPanel}>取消</Button>
                     </div>
                     {linkResults.length > 0 && (
                       <ul className="mt-2 space-y-1">
@@ -483,8 +547,9 @@ export default function InboxPage() {
                           <li key={job.id}>
                             <button
                               type="button"
-                              className="w-full rounded-lg border border-card-border bg-card px-3 py-2 text-left text-sm transition-soft hover:border-primary/50"
-                              onClick={() => { setLinkJobId(job.id); void link(job.id) }}
+                              disabled={busyId === conv.id}
+                              className="w-full rounded-lg border border-card-border bg-card px-3 py-2 text-left text-sm transition-soft hover:border-primary/50 disabled:opacity-50"
+                              onClick={() => void link(job.id)}
                             >
                               <span className="font-medium text-foreground">{job.company}｜{job.title}</span>
                               <span className="ml-2 text-xs text-muted tabular-nums">{job.score || 0} 分</span>

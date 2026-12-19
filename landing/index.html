@@ -26,6 +26,7 @@
 <style>
   /* ── 主题 token：昼=晨刊（默认），夜=绛夜·浓 ── */
   :root {
+    color-scheme: dark;
     --bg: #1c0f0d; --card: #251412; --card2: #2b1815; --border: #3c221c;
     --card-elev: #251412;
     --text: #f0e6de; --muted: #ab948a; --primary: #e04a32; --primary-soft: rgba(224,74,50,.15);
@@ -42,6 +43,7 @@
     --sheen: rgba(240,230,222,.25);
   }
   html[data-theme="light"] {
+    color-scheme: light;
     --bg: #f5f1e8; --card: #fbf8f1; --card2: #efe9dc; --border: #d8d2c4;
     --card-elev: #ffffff;
     --text: #1c1a16; --muted: #6e685c; --primary: #c23a28; --primary-soft: rgba(194,58,40,.1);
@@ -57,11 +59,11 @@
     --sheen: rgba(194,58,40,.22);
   }
   * { box-sizing: border-box; margin: 0; padding: 0; }
-  html { scroll-behavior: smooth; scroll-padding-top: 84px; }
+  html { scroll-behavior: smooth; scroll-padding-top: 84px; overflow-x: clip; }
   body {
     background: var(--bg); color: var(--text);
     font-family: "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
-    -webkit-font-smoothing: antialiased; overflow-x: hidden;
+    -webkit-font-smoothing: antialiased; overflow-x: clip;
   }
   ::selection { background: var(--sel); }
   .wrap { max-width: 1120px; margin: 0 auto; padding-left: 24px; padding-right: 24px; }
@@ -74,7 +76,7 @@
   }
   nav.hidden { transform: translateY(-100%); }
   .nav-in { max-width: 1120px; margin: 0 auto; padding: 14px 24px; display: flex; align-items: center; justify-content: space-between; }
-  .brand { display: flex; align-items: center; gap: 10px; font-weight: 800; letter-spacing: .12em; font-size: 14px; }
+  .brand { display: flex; align-items: center; gap: 10px; font-weight: 800; letter-spacing: .12em; font-size: 14px; color: inherit; text-decoration: none; }
   .brand .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--primary); box-shadow: 0 0 12px var(--primary); animation: dotPulse 2.8s ease-in-out infinite; }
   @keyframes dotPulse { 0%, 100% { box-shadow: 0 0 6px var(--primary); } 50% { box-shadow: 0 0 14px var(--primary); } }
   .nav-right { display: flex; align-items: center; gap: 18px; font-size: 13px; }
@@ -169,13 +171,6 @@
   .kicker { font-size: 12px; font-weight: 700; letter-spacing: .22em; color: var(--primary); text-transform: uppercase; }
   h2 { margin-top: 14px; font-size: clamp(26px, 4vw, 40px); font-weight: 750; letter-spacing: -.01em; }
   .sec-sub { margin-top: 16px; color: var(--muted); font-size: 15px; max-width: 620px; line-height: 1.9; }
-
-  .flow { display: flex; align-items: stretch; gap: 0; margin-top: 56px; flex-wrap: wrap; }
-  .flow-step { flex: 1 1 180px; position: relative; padding: 22px 20px 22px 0; }
-  .flow-step + .flow-step { padding-left: 20px; border-left: 1px solid var(--border); }
-  .flow-step .no { font-size: 12px; color: var(--primary); font-weight: 700; letter-spacing: .1em; }
-  .flow-step h3 { margin-top: 8px; font-size: 17px; }
-  .flow-step p { margin-top: 9px; color: var(--muted); font-size: 13.5px; line-height: 1.85; }
   /*
     四道工序重新布局：
     1. 连线独立于文字区域，只负责连接四个节点；
@@ -649,6 +644,7 @@ html.no-trans *, html.no-trans *::before, html.no-trans *::after { transition: n
 .nav-links { display: flex; align-items: center; gap: 18px; }
 .nav-links a { color: var(--muted); text-decoration: none; transition: color 150ms var(--ease); }
 .nav-links a:hover { color: var(--text); }
+.nav-links a.active { color: var(--primary); font-weight: 600; }
 .nav-gh {
   height: 34px; padding: 0 12px; gap: 6px; border-radius: 99px; border: 1px solid var(--border);
   background: var(--badge-bg); color: var(--text); font-size: 12.5px; font-weight: 600;
@@ -810,21 +806,42 @@ html.no-trans *, html.no-trans *::before, html.no-trans *::after { transition: n
 .shot-frame .bar { display: flex; align-items: center; gap: 6px; padding: 10px 14px; border-bottom: 1px solid var(--border); }
 .shot-frame .bar i { width: 8px; height: 8px; border-radius: 50%; background: var(--border); }
 .shot-frame .bar span { margin-left: 6px; font-family: ui-monospace, "Cascadia Mono", Consolas, monospace; font-size: 11px; letter-spacing: .06em; color: var(--muted); }
+.shot-frame .bar span.shot-idx { margin-left: auto; margin-right: 8px; font-family: ui-monospace, "Cascadia Mono", Consolas, monospace; font-size: 11px; color: var(--faint); }
 .shot-frame .bar button {
-  margin-left: auto; border: 1px solid var(--border); border-radius: 99px; background: var(--bg); color: var(--muted);
+  border: 1px solid var(--border); border-radius: 99px; background: var(--bg); color: var(--muted);
   font: inherit; font-size: 11.5px; padding: 3px 11px; cursor: pointer; transition: color 150ms var(--ease), border-color 150ms var(--ease);
 }
 .shot-frame .bar button:hover { color: var(--text); border-color: var(--line-strong); }
 .shot-frame .view { display: block; width: 100%; background: var(--bg); }
-.shot-frame .view img { display: block; width: 100%; height: auto; }
+.shot-frame .view img { display: block; width: 100%; height: auto; transition: opacity 180ms var(--ease); }
+.shot-frame .view img.switching { opacity: .45; }
 .shot-cap { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; flex-wrap: wrap; padding: 14px 18px 16px; font-size: 13px; color: var(--muted); }
 .shot-cap b { color: var(--text); font-weight: 600; }
 .shot-note { margin-top: 14px; font-size: 12px; color: var(--faint); }
-.lb { position: fixed; inset: 0; z-index: 300; display: none; align-items: center; justify-content: center; padding: 24px; background: rgba(20,12,10,.84); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); cursor: zoom-out; }
+.lb { position: fixed; inset: 0; z-index: 300; display: none; align-items: center; justify-content: center; padding: 28px 64px 56px; background: rgba(20,12,10,.88); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); cursor: zoom-out; }
 .lb.on { display: flex; animation: lb-in 200ms var(--ease); }
-.lb img { max-width: 100%; max-height: 100%; border-radius: 14px; box-shadow: 0 24px 80px rgba(0,0,0,.5); }
-.lb .hint { position: absolute; left: 0; right: 0; bottom: 18px; text-align: center; font-size: 12px; color: rgba(240,230,222,.72); }
+.lb img { max-width: 100%; max-height: 100%; border-radius: 14px; box-shadow: 0 24px 80px rgba(0,0,0,.5); cursor: default; }
+.lb-nav {
+  position: absolute; top: 50%; transform: translateY(-50%);
+  width: 42px; height: 42px; border-radius: 50%; border: 1px solid rgba(240,230,222,.24);
+  background: rgba(28,15,13,.76); color: #f0e6de; font-size: 18px; line-height: 1;
+  display: inline-flex; align-items: center; justify-content: center; cursor: pointer;
+  transition: background 150ms var(--ease), border-color 150ms var(--ease), transform 150ms var(--ease);
+}
+.lb-nav:hover { background: var(--primary); border-color: var(--primary); transform: translateY(-50%) scale(1.06); }
+.lb-prev { left: 16px; }
+.lb-next { right: 16px; }
+.lb .hint { position: absolute; left: 0; right: 0; bottom: 16px; text-align: center; font-size: 12px; color: rgba(240,230,222,.78); padding: 0 16px; }
+@media (max-width: 640px) { .lb { padding: 20px 14px 64px; } .lb-nav { top: auto; bottom: 14px; transform: none; width: 36px; height: 36px; } .lb-nav:hover { transform: scale(1.06); } .lb .hint { bottom: 60px; } }
 @keyframes lb-in { from { opacity: 0; } to { opacity: 1; } }
+
+/* ── 起步 shell 切换胶囊 ── */
+.shell-tabs { margin-top: 24px; display: inline-flex; gap: 4px; padding: 3px; border: 1px solid var(--border); border-radius: 99px; background: var(--card-elev); }
+.shell-tab {
+  border: 0; border-radius: 99px; padding: 5px 14px; background: transparent; color: var(--muted);
+  font: inherit; font-size: 12px; font-weight: 600; cursor: pointer; transition: background 150ms var(--ease), color 150ms var(--ease);
+}
+.shell-tab[aria-pressed="true"] { background: var(--text); color: var(--bg); }
 
 /* ── 平台能力边界：把「做不到什么」写清楚 ── */
 .c6 { grid-column: span 6; }
@@ -885,7 +902,7 @@ html.no-trans *, html.no-trans *::before, html.no-trans *::after { transition: n
 
 <nav>
   <div class="nav-in">
-    <div class="brand"><span class="dot"></span>OPENJOB</div>
+    <a class="brand" href="#top" aria-label="返回 OpenJob 顶部"><span class="dot"></span>OPENJOB</a>
     <div class="nav-right">
       <span class="nav-links">
         <a href="#features">流水线</a>
@@ -907,7 +924,7 @@ html.no-trans *, html.no-trans *::before, html.no-trans *::after { transition: n
   </div>
 </nav>
 
-<header>
+<header id="top">
   <canvas id="aurora" aria-hidden="true"></canvas>
   <canvas id="dust" aria-hidden="true"></canvas>
   <div class="spotlight" aria-hidden="true"></div>
@@ -1026,7 +1043,7 @@ html.no-trans *, html.no-trans *::before, html.no-trans *::after { transition: n
         <span class="jc-meta"><span>mock · 星海科技</span><span>15-25K</span><span>本科</span><span>HR 今日活跃</span></span>
       </button>
       <button class="jobcard reveal d1" aria-pressed="false" data-job="1">
-        <span class="jc-top"><span class="jc-name">AI 产品经理（实习）</span><span class="jc-score">70 分</span></span>
+        <span class="jc-top"><span class="jc-name">AI 产品经理（实习）</span><span class="jc-score out">70 分 · 封顶拦停</span></span>
         <span class="jc-meta"><span>mock · 智帆数据</span><span>20-30K</span><span>硕士优先</span><span>HR 刚刚活跃</span></span>
       </button>
       <button class="jobcard reveal d2" aria-pressed="false" data-job="2">
@@ -1074,7 +1091,7 @@ html.no-trans *, html.no-trans *::before, html.no-trans *::after { transition: n
       <button class="shot-tab" role="tab" aria-selected="false" data-shot="7" type="button">主流程动图</button>
     </div>
     <div class="shot-frame reveal d1">
-      <div class="bar"><i></i><i></i><i></i><span id="shotUrl"></span><button id="shotZoom" type="button">放大看</button></div>
+      <div class="bar"><i></i><i></i><i></i><span id="shotUrl"></span><span class="shot-idx" id="shotIdx">1 / 8</span><button id="shotZoom" type="button">放大看</button></div>
       <div class="view"><img id="shotImg" src="img/workbench-day.jpg" alt="工作台（晨刊主题）" loading="lazy"></div>
       <div class="shot-cap"><b id="shotTitle"></b><span id="shotDesc"></span></div>
     </div>
@@ -1253,6 +1270,10 @@ html.no-trans *, html.no-trans *::before, html.no-trans *::after { transition: n
 <footer id="start">
   <div class="kicker reveal">Start</div>
   <h2 class="reveal">把重复劳动交给机器，<br>把判断留给自己。</h2>
+  <div class="shell-tabs reveal" role="group" aria-label="切换终端语法">
+    <button class="shell-tab" type="button" data-shell="unix" aria-pressed="true">macOS / Linux / PS 7+</button>
+    <button class="shell-tab" type="button" data-shell="ps5" aria-pressed="false">Windows PowerShell 5.1</button>
+  </div>
   <div class="steps">
     <div class="step reveal">
       <span class="n">1</span>
@@ -1261,14 +1282,14 @@ html.no-trans *, html.no-trans *::before, html.no-trans *::after { transition: n
     </div>
     <div class="step reveal d1">
       <span class="n">2</span>
-      <code>cd OpenJob &amp;&amp; pip install -e .</code>
-      <button class="copy" type="button" data-copy="cd OpenJob && pip install -e .">复制</button>
+      <code id="step2Cmd">cd OpenJob &amp;&amp; pip install -e .</code>
+      <button id="step2Copy" class="copy" type="button" data-copy="cd OpenJob && pip install -e .">复制</button>
       <span class="note">安装依赖（Python 3.10+）</span>
     </div>
     <div class="step reveal d2">
       <span class="n">3</span>
-      <code>python scripts/setup.py &amp;&amp; openjob web</code>
-      <button class="copy" type="button" data-copy="python scripts/setup.py && openjob web">复制</button>
+      <code id="step3Cmd">python scripts/setup.py &amp;&amp; openjob web</code>
+      <button id="step3Copy" class="copy" type="button" data-copy="python scripts/setup.py && openjob web">复制</button>
       <span class="note">配置向导只把 API Key 写进本地 config.yaml，随后打开 http://127.0.0.1:8686</span>
     </div>
   </div>
@@ -1279,14 +1300,17 @@ html.no-trans *, html.no-trans *::before, html.no-trans *::after { transition: n
   </div>
   <div class="risk reveal"><b>风险告知：</b>自动化操作招聘平台存在账号封禁风险，请自行评估并控制使用强度，并遵守目标平台的服务条款。</div>
   <p class="foot-note">
-    OpenJob · 本地优先的求职自动化工作台 · 仅供个人求职使用<br>
-    <a href="http://127.0.0.1:8686/">打开本地工作台</a>
+    OpenJob v1.3.0 · 本地优先的求职自动化工作台 · MIT 开源 · 仅供个人求职使用<br>
+    <a href="https://github.com/Batianxieshen1/OpenJob" target="_blank" rel="noopener noreferrer">GitHub 仓库</a> ·
+    <a href="http://127.0.0.1:8686/" target="_blank" rel="noopener noreferrer">打开本地工作台（需先运行 openjob web）</a>
   </p>
 </footer>
 
 <div class="lb" id="lb" role="dialog" aria-modal="true" aria-label="截图大图">
+  <button class="lb-nav lb-prev" id="lbPrev" type="button" aria-label="上一张截图">‹</button>
   <img id="lbImg" src="" alt="">
-  <span class="hint">点击任意处或按 Esc 关闭</span>
+  <button class="lb-nav lb-next" id="lbNext" type="button" aria-label="下一张截图">›</button>
+  <span class="hint" id="lbHint">点击空白处或按 Esc 关闭 · ← / → 切换截图</span>
 </div>
 
 <button id="toTop" aria-label="回到顶部" title="回到顶部">↑</button>
@@ -1731,8 +1755,8 @@ safe(function () {
     },
     {
       role: '核心工作：Agent 产品的需求分析与评测体系',
-      total: 70, pass: true,
-      cap: '核心职责缺少直接证据（weak_core_transfer）· 原始 82 分 → 封顶 70 分',
+      total: 70, pass: false, borderline: true,
+      cap: '核心职责缺少直接证据（weak_core_transfer）· 原始 82 分 → 精准封顶 70 分（卡在 71 阈值外 1 分）',
       dims: [
         { n: '职责匹配', max: 40, s: 30, ev: '做过 AI 应用的需求梳理，评测体系只沾边' },
         { n: '可迁移证据', max: 25, s: 22, ev: '指标设计与竞品分析的方法可迁移' },
@@ -1790,8 +1814,9 @@ safe(function () {
   function paintDecision() {
     var j = JOBS[current], d = decisions[current];
     elPass.classList.remove('done'); elSkip.classList.remove('done');
-    elPass.textContent = '放行'; elSkip.textContent = '跳过';
-    if (!j.pass) {
+    elPass.textContent = j.borderline ? '人工覆写放行' : '放行';
+    elSkip.textContent = '跳过';
+    if (!j.pass && !j.borderline) {
       elPass.disabled = true; elSkip.disabled = true;
       elState.textContent = '未过线 · 不进队列';
       elVerdict.innerHTML = '这条岗位<b>没有过线</b>，不会进入确认队列，也不会生成招呼语。';
@@ -1799,13 +1824,18 @@ safe(function () {
     }
     elPass.disabled = false; elSkip.disabled = false;
     if (d === 'pass') {
-      elPass.classList.add('done'); elPass.textContent = '已放行 ✓';
-      elState.textContent = '已放行 · 进入发送队列';
-      elVerdict.innerHTML = '已放行：进入发送队列，按风控节奏发出（每日上限 / 随机间隔 / 时间窗）。<b>改主意可以点「跳过」。</b>';
+      elPass.classList.add('done'); elPass.textContent = j.borderline ? '已人工覆写放行 ✓' : '已放行 ✓';
+      elState.textContent = j.borderline ? '人工复核放行 · 进入发送队列' : '已放行 · 进入发送队列';
+      elVerdict.innerHTML = j.borderline
+        ? '已人工覆写放行：<b>机器封顶拦停，你行使最终拍板权</b>；放行后同样受四层守卫与每日额度保护。<b>改主意可点「跳过」。</b>'
+        : '已放行：进入发送队列，按风控节奏发出（每日上限 / 随机间隔 / 时间窗）。<b>改主意可以点「跳过」。</b>';
     } else if (d === 'skip') {
       elSkip.classList.add('done'); elSkip.textContent = '已跳过';
       elState.textContent = '已跳过 · 留在岗位池';
-      elVerdict.innerHTML = '已跳过：岗位留在池里，不会发出。<b>改主意可以点「放行」。</b>';
+      elVerdict.innerHTML = '已跳过：岗位留在池里，不会发出。<b>改主意可以点「' + (j.borderline ? '人工覆写放行' : '放行') + '」。</b>';
+    } else if (j.borderline) {
+      elState.textContent = '封顶拦停 · 未自动入队';
+      elVerdict.innerHTML = '原始 82 分被 <b>weak_core_transfer</b> 精准封顶在 70 分（低于 71 阈值 1 分），默认拦在自动队列外；若你评估值得一试，可点「人工覆写放行」。';
     } else {
       elState.textContent = '待你确认';
       elVerdict.innerHTML = 'AI 只建议，<b>你拍板</b>。放行之前，这条招呼语不会离开本机。';
@@ -1839,12 +1869,14 @@ safe(function () {
     countTo(elTotal, j.total, 700);
     elThr.innerHTML = j.pass
       ? '过线阈值 71<br><b>过线</b> · 进入确认队列'
-      : '过线阈值 71<br><b>未过线</b> · 不进确认队列';
+      : j.borderline
+        ? '过线阈值 71<br><b>封顶拦停（差 1 分）</b> · 需人工复核'
+        : '过线阈值 71<br><b>未过线</b> · 不进确认队列';
     if (j.cap) { elCap.hidden = false; elCap.innerHTML = '<b>封顶规则：</b>' + j.cap; }
     else { elCap.hidden = true; elCap.innerHTML = ''; }
     elGreet.textContent = j.greet || '（未过线，不生成招呼语）';
     elGates.innerHTML = GATES.map(function (g) {
-      var on = j.pass;
+      var on = j.pass || (j.borderline && decisions[i] === 'pass');
       return '<div class="gate' + (on ? ' on' : '') + '"><span class="dot">✓</span><span><b>' + g.name + '</b> · ' + g.desc + '</span></div>';
     }).join('');
     paintDecision();
@@ -1880,23 +1912,45 @@ safe(function () {
   var tabs = Array.prototype.slice.call(document.querySelectorAll('.shot-tab'));
   var img = document.getElementById('shotImg');
   var url = document.getElementById('shotUrl');
+  var idxEl = document.getElementById('shotIdx');
   var title = document.getElementById('shotTitle');
   var desc = document.getElementById('shotDesc');
   var zoom = document.getElementById('shotZoom');
   var lb = document.getElementById('lb');
   var lbImg = document.getElementById('lbImg');
+  var lbHint = document.getElementById('lbHint');
+  var lbPrev = document.getElementById('lbPrev');
+  var lbNext = document.getElementById('lbNext');
   if (!tabs.length || !img) return;
   var activeIdx = 0;
 
-  function show(i) {
-    activeIdx = i;
-    var s = SHOTS[i];
+  function resolveShot(s) {
     var isDark = document.documentElement.getAttribute('data-theme') === 'dark';
-    var resolvedSrc = (isDark && s.darkSrc) ? s.darkSrc : s.src;
-    var resolvedTitle = (isDark && s.darkTitle) ? s.darkTitle : s.title;
-    tabs.forEach(function (t, k) { t.setAttribute('aria-selected', k === i ? 'true' : 'false'); });
-    img.src = resolvedSrc; img.alt = resolvedTitle;
-    url.textContent = s.url; title.textContent = resolvedTitle; desc.textContent = s.desc;
+    return {
+      src: (isDark && s.darkSrc) ? s.darkSrc : s.src,
+      title: (isDark && s.darkTitle) ? s.darkTitle : s.title
+    };
+  }
+
+  function syncLb() {
+    if (!lbImg || !lb || !lb.classList.contains('on')) return;
+    var r = resolveShot(SHOTS[activeIdx]);
+    lbImg.src = r.src; lbImg.alt = r.title;
+    if (lbHint) lbHint.textContent = (activeIdx + 1) + ' / ' + SHOTS.length + ' · ' + r.title + '（点击空白处或按 Esc 关闭 · ← / → 切换）';
+  }
+
+  function show(i) {
+    activeIdx = (i + SHOTS.length) % SHOTS.length;
+    var s = SHOTS[activeIdx];
+    var r = resolveShot(s);
+    tabs.forEach(function (t, k) { t.setAttribute('aria-selected', k === activeIdx ? 'true' : 'false'); });
+    img.classList.add('switching');
+    img.src = r.src; img.alt = r.title;
+    requestAnimationFrame(function () { img.classList.remove('switching'); });
+    url.textContent = s.url;
+    if (idxEl) idxEl.textContent = (activeIdx + 1) + ' / ' + SHOTS.length;
+    title.textContent = r.title; desc.textContent = s.desc;
+    syncLb();
   }
   window.addEventListener('oj-theme-change', function () {
     if (SHOTS[activeIdx] && SHOTS[activeIdx].darkSrc) show(activeIdx);
@@ -1911,8 +1965,8 @@ safe(function () {
   });
   function openLb() {
     if (!lb || !lbImg) return;
-    lbImg.src = img.src; lbImg.alt = img.alt;
     lb.classList.add('on');
+    syncLb();
     document.body.style.overflow = 'hidden';
   }
   function closeLb() {
@@ -1923,13 +1977,63 @@ safe(function () {
   if (zoom) zoom.addEventListener('click', openLb);
   img.addEventListener('click', openLb);
   img.style.cursor = 'zoom-in';
+  if (lbImg) lbImg.addEventListener('click', function (e) { e.stopPropagation(); });
+  if (lbPrev) lbPrev.addEventListener('click', function (e) { e.stopPropagation(); show(activeIdx - 1); });
+  if (lbNext) lbNext.addEventListener('click', function (e) { e.stopPropagation(); show(activeIdx + 1); });
   if (lb) {
     lb.addEventListener('click', closeLb);
     document.addEventListener('keydown', function (e) {
-      if (e.key === 'Escape' && lb.classList.contains('on')) closeLb();
+      if (!lb.classList.contains('on')) return;
+      if (e.key === 'Escape') closeLb();
+      else if (e.key === 'ArrowRight') { e.preventDefault(); show(activeIdx + 1); }
+      else if (e.key === 'ArrowLeft') { e.preventDefault(); show(activeIdx - 1); }
     });
   }
   show(0);
+});
+
+/* 起步命令：macOS/Linux/PS7 与 Windows PowerShell 5.1 语法一键切换 */
+safe(function () {
+  var btns = Array.prototype.slice.call(document.querySelectorAll('.shell-tab'));
+  var s2Cmd = document.getElementById('step2Cmd');
+  var s2Copy = document.getElementById('step2Copy');
+  var s3Cmd = document.getElementById('step3Cmd');
+  var s3Copy = document.getElementById('step3Copy');
+  if (!btns.length || !s2Cmd || !s3Cmd) return;
+  var CMDS = {
+    unix: { s2: 'cd OpenJob && pip install -e .', s3: 'python scripts/setup.py && openjob web' },
+    ps5:  { s2: 'cd OpenJob; pip install -e .',   s3: 'python scripts/setup.py; openjob web' }
+  };
+  btns.forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      var mode = btn.getAttribute('data-shell') === 'ps5' ? 'ps5' : 'unix';
+      btns.forEach(function (b) { b.setAttribute('aria-pressed', b === btn ? 'true' : 'false'); });
+      s2Cmd.textContent = CMDS[mode].s2;
+      if (s2Copy) s2Copy.setAttribute('data-copy', CMDS[mode].s2);
+      s3Cmd.textContent = CMDS[mode].s3;
+      if (s3Copy) s3Copy.setAttribute('data-copy', CMDS[mode].s3);
+    });
+  });
+});
+
+/* 顶栏锚点滚动高亮（Scroll-Spy） */
+safe(function () {
+  var links = Array.prototype.slice.call(document.querySelectorAll('.nav-links a[href^="#"]'));
+  if (!links.length || !('IntersectionObserver' in window)) return;
+  var map = {};
+  links.forEach(function (a) {
+    var id = a.getAttribute('href').slice(1);
+    var el = document.getElementById(id);
+    if (el) map[id] = { a: a, el: el };
+  });
+  var io = new IntersectionObserver(function (entries) {
+    entries.forEach(function (entry) {
+      if (!entry.isIntersecting) return;
+      var id = entry.target.id;
+      links.forEach(function (a) { a.classList.toggle('active', a.getAttribute('href') === '#' + id); });
+    });
+  }, { rootMargin: '-32% 0px -56% 0px', threshold: 0 });
+  Object.keys(map).forEach(function (id) { io.observe(map[id].el); });
 });
 
 /* 常见问题：手风琴 */
