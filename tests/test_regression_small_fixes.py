@@ -47,8 +47,12 @@ class VersionMetadataTests(unittest.TestCase):
         import openjob
         from openjob.web.server import health
 
+        expected = openjob.__version__
+        major_minor = ".".join(expected.split(".")[:2])
         pyproject = (ROOT / "pyproject.toml").read_text(encoding="utf-8")
-
+        frontend_pkg = json.loads(
+            (ROOT / "src" / "openjob" / "web" / "frontend" / "package.json").read_text(encoding="utf-8")
+        )
         sidebar_source = (
             ROOT
             / "src"
@@ -61,10 +65,10 @@ class VersionMetadataTests(unittest.TestCase):
             / "Sidebar.tsx"
         ).read_text(encoding="utf-8")
 
-        self.assertIn('version = "1.0.0"', pyproject)
-        self.assertEqual(openjob.__version__, "1.0.0")
-        self.assertEqual(json.loads(health())["version"], "1.0.0")
-        self.assertIn("v1.0", sidebar_source)
+        self.assertIn(f'version = "{expected}"', pyproject)
+        self.assertEqual(frontend_pkg["version"], expected)
+        self.assertEqual(json.loads(health())["version"], expected)
+        self.assertIn(f"v{major_minor}", sidebar_source)
         self.assertNotIn("v2.3.1", sidebar_source)
 
 
